@@ -1,0 +1,20 @@
+{
+  "key": "manufacturer",
+  "enabled": true,
+  "noun": "manufacturer",
+  "screenTitle": "Manufacturer Master",
+  "screen": "medical-store-master?tab=manufacturer",
+  "formId": "manufacturerForm",
+  "idField": "manufacturerId",
+  "nameField": "manufacturerName",
+  "openPhrases": ["manufacturer master kholo", "open manufacturer master", "manufacturer screen kholo"],
+  "pick": {"field": "cityCountry", "empty": "no city"},
+  "columns": [["Manufacturer", "manufacturerName"], ["Short Code", "shortCode"], ["City / Country", "cityCountry"]],
+  "card": [["Short Code", "shortCode"], ["City / Country", "cityCountry"]],
+  "fields": [
+    {"key": "manufacturerName", "label": "Manufacturer Name", "required": true, "maxLength": 256},
+    {"key": "shortCode", "label": "Short Code", "required": false, "maxLength": 20},
+    {"key": "cityCountry", "label": "City / Country", "required": false, "maxLength": 100},
+    {"key": "isActive", "label": "Status", "required": true, "check": "status"}
+  ]
+}

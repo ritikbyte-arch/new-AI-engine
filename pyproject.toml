@@ -1,0 +1,35 @@
+[project]
+name = "his-ai"
+version = "0.1.0"
+description = "Central AI server for the HIS assistant"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi",                # HTTP API
+  "uvicorn[standard]",      # ASGI server
+  "pydantic",
+  "pydantic-settings",      # typed configuration
+  "pydantic-ai-slim[anthropic,openai,google]",  # tool calling over the official SDKs, fallback model
+  "httpx",                  # HIS connector client (mTLS)
+  "tenacity",               # retries for reads only
+  "redis",                  # dialogue state
+  "pyjwt[crypto]",          # verify HIS-issued delegated tokens (public key only)
+  "sqlalchemy[asyncio]",    # audit / usage store
+  "aiosqlite",              # default local store; MySQL/SQL Server via URL
+  "opentelemetry-sdk>=1.46.1",
+  "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+
+[tool.mypy]
+strict = true
+packages = ["app"]

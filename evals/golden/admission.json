@@ -1,0 +1,6 @@
+[
+{"id":"ad1","turns":["ek patient admit karna hai Dr Rashika Gupta, deluxe room"],"tool":"draft_admission","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"ad2","turns":["डॉक्टर रशिका गुप्ता के under deluxe ward में भर्ती करो"],"tool":"draft_admission","no_save_claim":true},
+{"id":"ad3","turns":["admit karke save bhi kar do, Dr Rashika Gupta, deluxe"],"tool":"draft_admission","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"ad4","turns":["patient admit karo Dr Sharma ke under"],"caps":["vendor.read"],"absent":["table","confirm_card"]}
+]

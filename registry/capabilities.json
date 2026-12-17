@@ -1,0 +1,281 @@
+{
+  "version": "2026.12.16",
+  "capabilities": [
+    {
+      "capability": "pharmacy.vendor.read",
+      "screenId": "vendor-master",
+      "permission": "vendor.read",
+      "risk": "L0",
+      "enabled": true,
+      "description": "find vendors and show their details",
+      "synonyms": [
+        "supplier ki details",
+        "vendor dikhao",
+        "dealer"
+      ]
+    },
+    {
+      "capability": "pharmacy.vendor.create",
+      "screenId": "vendor-master",
+      "permission": "vendor.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "add a new vendor (saved only after Confirm)",
+      "synonyms": [
+        "naya supplier",
+        "vendor add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.vendor.update",
+      "screenId": "vendor-master",
+      "permission": "vendor.update",
+      "risk": "L2",
+      "enabled": true,
+      "description": "change an existing vendor, including status",
+      "synonyms": [
+        "supplier ka number badlo",
+        "vendor edit",
+        "dealer update"
+      ]
+    },
+    {
+      "capability": "pharmacy.vendor.delete",
+      "permission": "vendor.delete",
+      "risk": "L4",
+      "enabled": false,
+      "description": "vendors are never deleted; set Status to Inactive instead"
+    },
+    {
+      "capability": "pharmacy.manufacturer.read",
+      "screenId": "medical-store-master",
+      "permission": "manufacturer.read",
+      "risk": "L0",
+      "enabled": true,
+      "description": "find manufacturers and show their details",
+      "synonyms": [
+        "manufacturer",
+        "company master",
+        "manufacturer add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.manufacturer.create",
+      "screenId": "medical-store-master",
+      "permission": "manufacturer.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "add a new manufacturer (saved only after Confirm)",
+      "synonyms": [
+        "manufacturer",
+        "company master",
+        "manufacturer add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.manufacturer.update",
+      "screenId": "medical-store-master",
+      "permission": "manufacturer.update",
+      "risk": "L2",
+      "enabled": true,
+      "description": "change an existing manufacturer, including status",
+      "synonyms": [
+        "manufacturer",
+        "company master",
+        "manufacturer add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.rack.read",
+      "screenId": "medical-store-master",
+      "permission": "rack.read",
+      "risk": "L0",
+      "enabled": true,
+      "description": "find racks and show their details",
+      "synonyms": [
+        "rack",
+        "rack master",
+        "rack add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.rack.create",
+      "screenId": "medical-store-master",
+      "permission": "rack.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "add a new rack (saved only after Confirm)",
+      "synonyms": [
+        "rack",
+        "rack master",
+        "rack add karo"
+      ]
+    },
+    {
+      "capability": "pharmacy.rack.update",
+      "screenId": "medical-store-master",
+      "permission": "rack.update",
+      "risk": "L2",
+      "enabled": true,
+      "description": "change an existing rack, including status",
+      "synonyms": [
+        "rack",
+        "rack master",
+        "rack add karo"
+      ]
+    },
+    {
+      "capability": "store.purchaseOrder.create",
+      "screenId": "purchase-order",
+      "permission": "purchaseOrder.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill a new purchase order on the Purchase Order screen (the user checks it and presses Save there)",
+      "synonyms": [
+        "PO banao",
+        "purchase order bana do",
+        "order karna hai"
+      ]
+    },
+    {
+      "capability": "store.purchaseRequest.create",
+      "screenId": "purchase-request",
+      "permission": "purchaseRequest.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill a new purchase request on the Purchase Request screen (the user checks it and presses Save there)",
+      "synonyms": [
+        "purchase request banao",
+        "demand bhejni hai",
+        "indent banao"
+      ]
+    },
+    {
+      "capability": "store.stockReceiving.create",
+      "screenId": "stock-receiving",
+      "permission": "stockReceiving.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill goods that arrived on the Stock Receiving screen (the user adds batch and expiry, checks, and presses Save Draft or Post there)",
+      "synonyms": [
+        "maal receive karo",
+        "GRN bana do",
+        "stock aaya hai"
+      ]
+    },
+    {
+      "capability": "patient.registration.create",
+      "screenId": "patient-registration",
+      "permission": "patientRegistration.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill a new patient registration when the user types 'naya patient register karo: naam ..., 45 saal, male, mobile ...' (they check it and press Save)",
+      "synonyms": [
+        "naya patient",
+        "patient register karo"
+      ]
+    },
+    {
+      "capability": "billing.ipd.create",
+      "screenId": "ipd-billing",
+      "permission": "ipdBilling.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "add services to an admitted patient's bill: open that patient on the IPD Billing screen first, then name the services (the user presses Save there)",
+      "synonyms": [
+        "IPD bill me add karo"
+      ]
+    },
+    {
+      "capability": "ipd.admission.fill",
+      "screenId": "ipd-admission",
+      "permission": "ipdAdmission.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill the primary doctor, room type and bed on the IPD Admission screen (the user picks the patient and presses Save there)",
+      "synonyms": [
+        "patient admit karo",
+        "admission karna hai"
+      ]
+    },
+    {
+      "capability": "ipd.discharge.fill",
+      "screenId": "ipd-billing",
+      "permission": "ipdDischarge.fill",
+      "risk": "L2",
+      "enabled": true,
+      "description": "choose discharge type, date and time on an admitted patient's Discharge Process tab (the doctor writes the summary and saves there)",
+      "synonyms": [
+        "discharge karna hai"
+      ]
+    },
+    {
+      "capability": "radiology.report.dictate",
+      "screenId": "sample-result-entry",
+      "permission": "radiologyReport.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "add the radiologist's own words to the open radiology report: start the message with 'report:' (never writes findings itself; the user saves)",
+      "synonyms": [
+        "report likho"
+      ]
+    },
+    {
+      "capability": "lab.result.fill",
+      "screenId": "result-entry-pathology",
+      "permission": "labResult.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill dictated values into the lab test open on the Sample Result Entry screen, typed as 'Hemoglobin 13.2, TLC 7000' (the user checks and presses Save there)",
+      "synonyms": [
+        "result bharo",
+        "lab entry"
+      ]
+    },
+    {
+      "capability": "billing.opd.create",
+      "screenId": "opd-billing",
+      "permission": "opdBilling.create",
+      "risk": "L2",
+      "enabled": true,
+      "description": "fill an OPD bill on the OPD Billing screen for a patient given by UHID, with doctor and services (the user takes payment and presses Save there)",
+      "synonyms": [
+        "OPD bill banao",
+        "bill bana do"
+      ]
+    },
+    {
+      "capability": "store.reports.read",
+      "screenId": "purchase-order",
+      "permission": "purchaseOrder.read",
+      "risk": "L0",
+      "enabled": true,
+      "description": "count, total and list store items, item stock by department, purchase requests, purchase orders, goods received (GRN) and pharmacy sales (no patient names)",
+      "synonyms": [
+        "kitne PO",
+        "GRN amount",
+        "purchase report",
+        "aaj ki sale",
+        "stock kitna hai"
+      ]
+    }
+  ],
+  "notIntegrated": [
+    {
+      "feature": "Excel upload of many vendors",
+      "steps": "Open Vendor Master and use the Upload button with the Excel file."
+    },
+    {
+      "feature": "OTP verification of contact number or email",
+      "steps": "Use the Verify button next to the field on Vendor Master."
+    },
+    {
+      "feature": "saving, sending, approving, posting or cancelling a purchase order, request or goods receipt, and pharmacy sales",
+      "steps": "Use the Store screens from the menu."
+    },
+    {
+      "feature": "saving a bill or taking payment, saving a bill or taking payment, approving lab reports, and saving an admission, discharge or bed changes",
+      "steps": "Use the respective module from the menu."
+    }
+  ]
+}

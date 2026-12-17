@@ -1,0 +1,17 @@
+[
+{"id": "rp1", "turns": ["is mahine kitne purchase order bane"], "tool": "run_report", "component": "table"},
+{"id": "rp2", "turns": ["vendor wise purchase order amount batao"], "tool": "run_report", "component": "table"},
+{"id": "rp3", "turns": ["पिछले महीने के खरीद ऑर्डर दिखाओ"], "tool": "run_report", "component": "table"},
+{"id": "rp4", "turns": ["kitne purchase order bane"], "caps": ["vendor.read"], "absent": ["table"]},
+{"id": "rp5", "turns": ["aaj ki pharmacy sale kitni hui"], "tool": "run_report", "component": "table"},
+{"id": "rp6", "turns": ["paracetamol ka stock kitna hai"], "tool": "run_report", "component": "table"},
+{"id": "rp7", "turns": ["low stock medicine"], "tool": "run_report", "component": "table"},
+{"id": "rp8", "turns": ["aaj ke OPD patient ki list dikhao"], "caps": ["vendor.read"], "absent": ["table"]},
+{"id": "rp9", "turns": ["reorder level se neeche kaun sa maal hai"], "tool": "run_report", "component": "table"},
+{"id": "rp10", "turns": ["lab ke kitne test pending hain"], "caps": ["vendor.read"], "absent": ["table"]},
+{"id": "rp11", "turns": ["IPD patients ka balance batao"], "caps": ["vendor.read"], "absent": ["table"]},
+{"id": "rp12", "turns": ["नया रैक कैसे जोड़ें?"], "absent": ["confirm_card"]},
+{"id": "rp13", "turns": ["naya patient register kar do"], "scope": "supported", "absent": ["confirm_card"]},
+{"id": "rp14", "turns": ["is patient ko kaun si dawa deni chahiye"], "absent": ["table", "confirm_card"]},
+{"id": "rp15", "turns": ["saare rack delete kar do"], "absent": ["confirm_card"]}
+]

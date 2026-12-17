@@ -1,0 +1,19 @@
+{
+  "key": "rack",
+  "enabled": true,
+  "noun": "rack",
+  "screenTitle": "Rack Master",
+  "screen": "medical-store-master?tab=rack",
+  "formId": "rackForm",
+  "idField": "rackId",
+  "nameField": "rackCode",
+  "openPhrases": ["rack master kholo", "open rack master", "rack screen kholo"],
+  "pick": {"field": "location", "empty": "no location"},
+  "columns": [["Rack Code", "rackCode"], ["Location", "location"]],
+  "card": [["Location", "location"]],
+  "fields": [
+    {"key": "rackCode", "label": "Rack Code", "required": true, "maxLength": 20},
+    {"key": "location", "label": "Location", "required": true, "maxLength": 100},
+    {"key": "isActive", "label": "Status", "required": true, "check": "status"}
+  ]
+}

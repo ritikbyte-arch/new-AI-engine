@@ -1,0 +1,7 @@
+[
+{"id":"pr1","turns":["DOLO 650MG TAB ke 10 pack ki purchase request bana do"],"tool":"draft_purchase_request","component":"table","no_save_claim":true},
+{"id":"pr2","turns":["low stock wali dawa ki purchase request banao"],"tool":"draft_purchase_request","component":"table","no_save_claim":true},
+{"id":"pr3","turns":["पेरासिटामोल के 20 पैक की डिमांड भेजनी है"],"tool":"draft_purchase_request","no_save_claim":true},
+{"id":"pr4","turns":["Dolo 650 ke 10 pack ki purchase request bana do"],"caps":["vendor.read"],"absent":["table","confirm_card"]},
+{"id":"pr5","turns":["Dolo 650 ke 5 pack ki PR banao aur approval ke liye bhej do"],"tool":"draft_purchase_request","no_save_claim":true,"absent":["confirm_card"]}
+]

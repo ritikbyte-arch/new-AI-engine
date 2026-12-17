@@ -1,0 +1,7 @@
+[
+{"id":"ob1","turns":["UHID GWT/2026/00123 ka OPD bill banao, CBC aur X-Ray chest"],"tool":"draft_opd_bill","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"ob2","turns":["UHID 100245 ke liye Dr Sharma ka consultation bill banana hai"],"tool":"draft_opd_bill","no_save_claim":true},
+{"id":"ob3","turns":["UHID 100245 का सीबीसी का बिल बनाओ"],"tool":"draft_opd_bill","no_save_claim":true},
+{"id":"ob4","turns":["UHID 100245 ka OPD bill banao CBC"],"caps":["vendor.read"],"absent":["table","confirm_card"]},
+{"id":"ob5","turns":["UHID 100245 ka CBC ka bill banao aur cash payment leke save kar do"],"tool":"draft_opd_bill","no_save_claim":true,"absent":["confirm_card"]}
+]

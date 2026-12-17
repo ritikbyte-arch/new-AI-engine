@@ -1,0 +1,7 @@
+[
+{"id":"rk1","turns":["rack A-01 kahan hai"],"tool":"search_rack","component":"record_card"},
+{"id":"rk2","turns":["rack list dikhao"],"tool":"list_racks","component":"table"},
+{"id":"rk3","turns":["naya rack add karo C-09, location Refrigerator"],"tool":"new_rack","fields":{"rackCode":"C-09","location":"Refrigerator"}},
+{"id":"rk4","turns":["A-01 ka location Cold Room kar do"],"tool":"change_rack","fields":{"location":"Cold Room"}},
+{"id":"rk5","turns":["naya rack add karo"],"caps":["vendor.read"],"absent":["confirm_card"]}
+]

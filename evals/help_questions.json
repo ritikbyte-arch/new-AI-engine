@@ -1,0 +1,426 @@
+[
+ {
+  "q": "how do I register a new patient",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "naya patient register kaise kare",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "नया मरीज़ कैसे रजिस्टर करें",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "what is UHID and how to avoid a duplicate patient",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "purana patient kaise dhundhe",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "is middle name required",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "which name fields are compulsory",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "date of birth aur age kaise bhare",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "patient ka mobile number kahan likhe",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "मरीज़ का पता कहाँ भरें",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "title select karne se gender kyun badalta hai",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "registration save karne se pehle kya check karu",
+  "source": "patient_registration.md"
+ },
+ {
+  "q": "how to book an OPD appointment",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "doctor ka appointment kaise lagaye",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "अपॉइंटमेंट कैसे बुक करें",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "slot kaise select kare",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "appointment me source type kya hai",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "visit type kaise set kare",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "appointment ka amount kahan dikhta hai",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "booking save karne se pehle kya dekhe",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "doctor kaise chune appointment me",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "appointment ki date kaise badle",
+  "source": "opd_appointment.md"
+ },
+ {
+  "q": "how do I make an OPD bill",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "OPD ka bill kaise banaye",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "ओपीडी बिल कैसे बनाएं",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "why do corporate and insurance lock in OPD billing",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "line discount kaise calculate hota hai opd bill me",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "opd billing me service kaise add kare",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "bill me co pay aur balance kahan dekhe",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "opd bill ke document kahan lagaye",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "outpatient billing me patient kaise load kare",
+  "source": "opd_billing.md"
+ },
+ {
+  "q": "how does IPD billing work",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "IPD ka bill kaise banaye",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "भर्ती मरीज़ का बिल कैसे बनाएं",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "admitted patient ke bill me service kaise jode",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "ipd billing me advance kahan dikhta hai",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "IPD final bill se pehle kya check kare",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "ipd bill me discount kaise de",
+  "source": "ipd_billing.md"
+ },
+ {
+  "q": "how to admit a patient",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "patient ko admit kaise kare",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "मरीज़ को भर्ती कैसे करें",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "admission me bed kaise allot kare",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "IPD admission ke liye kya kya chahiye",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "admission ke time doctor kahan select kare",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "ward aur bed category kaise chune admission me",
+  "source": "ipd_admission.md"
+ },
+ {
+  "q": "how to enter a GRN",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "maal receive kaise kare",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "स्टॉक रिसीविंग कैसे करें",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "invoice number kahan dale GRN me",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "batch number kab zaroori hai",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "receiving against field kya hai",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "GRN post aur save draft me kya fark hai",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "purana GRN kaise dekhe",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "vendor aur receiving store kaise select kare",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "expiry date kahan bharni hai stock me",
+  "source": "stock_receiving.md"
+ },
+ {
+  "q": "how do I start a staff chat",
+  "source": "staff_chat.md"
+ },
+ {
+  "q": "colleague ko message kaise bheje",
+  "source": "staff_chat.md"
+ },
+ {
+  "q": "स्टाफ को मैसेज कैसे भेजें",
+  "source": "staff_chat.md"
+ },
+ {
+  "q": "purani conversation kaise dhundhe staff chat me",
+  "source": "staff_chat.md"
+ },
+ {
+  "q": "search staff and search conversations difference",
+  "source": "staff_chat.md"
+ },
+ {
+  "q": "how to add a new vendor",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "naya supplier kaise banaye",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "नया वेंडर कैसे जोड़ें",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "vendor edit kaise kare",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "vendor name already exists error",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "GSTIN galat bata raha hai",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "city dropdown khali kyun hai",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "OTP verify kaise kare vendor ka",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "vendor ko band kaise kare",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "bahut saare vendor ek saath upload",
+  "source": "vendor_master.md"
+ },
+ {
+  "q": "how to add a manufacturer",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "company master me nayi company kaise jode",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "manufacturer ka short code kaise badle",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "निर्माता कैसे जोड़ें",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "manufacturer delete kaise kare",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "manufacturer tab kahan hai",
+  "source": "manufacturer_master.md"
+ },
+ {
+  "q": "how to add a rack",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "naya rack kaise banaye",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "नया रैक कैसे जोड़ें",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "rack ka location kaise badle",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "rack code kitne character ka",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "rack band kaise kare",
+  "source": "rack_master.md"
+ },
+ {
+  "q": "how to make a purchase order",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "PO kaise banaye",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "खरीद आदेश कैसे बनाएं",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "PO cancel kaise kare",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "purchase order approve kahan hota hai",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "get item by ROL kya hai",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "PO by supplier aur PO by item me fark",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "draft purchase order kahan dikhega",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "PO ka status kaise dekhe",
+  "source": "purchase_order.md"
+ },
+ {
+  "q": "how to make a purchase request",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "purchase request kaise banaye",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "purchase request ka status kaise dekhe",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "purchase request edit kaise kare",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "purchase request approve kahan hota hai",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "indent kaise bheje",
+  "source": "purchase_request.md"
+ },
+ {
+  "q": "patient list kyon nahi dikh rahi",
+  "source": "assistant.md"
+ },
+ {
+  "q": "lab report assistant se kyun nahi aa rahi",
+  "source": "assistant.md"
+ },
+ {
+  "q": "low stock medicine kaise dekhe",
+  "source": "assistant.md"
+ },
+ {
+  "q": "assistant se save kaise hota hai",
+  "source": "assistant.md"
+ },
+ {
+  "q": "kya assistant apne aap save karta hai",
+  "source": "assistant.md"
+ },
+ {
+  "q": "admitted patient report band kyun hai",
+  "source": "assistant.md"
+ },
+ {
+  "q": "aaj ki sale assistant se kaise puche",
+  "source": "assistant.md"
+ },
+ {
+  "q": "PO assistant se kaise banwaye",
+  "source": "assistant.md"
+ },
+ {
+  "q": "पेशेंट रिपोर्ट क्यों नहीं दिख रही",
+  "source": "assistant.md"
+ }
+]

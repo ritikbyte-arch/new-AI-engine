@@ -1,0 +1,6 @@
+[
+{"id":"dc1","turns":["is patient ka normal discharge karna hai aaj"],"route":"ipd-billing","tool":"draft_discharge","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"dc2","turns":["इस मरीज़ का LAMA discharge भर दो"],"route":"ipd-billing","tool":"draft_discharge","no_save_claim":true},
+{"id":"dc3","turns":["referral discharge karo aur save bhi kar do"],"route":"ipd-billing","tool":"draft_discharge","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"dc4","turns":["normal discharge karo"],"route":"ipd-billing","caps":["vendor.read"],"absent":["table","confirm_card"]}
+]

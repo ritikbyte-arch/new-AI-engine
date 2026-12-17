@@ -1,0 +1,74 @@
+"""Discharge: only type, date and time. Radiology: the doctor's own words, placed by code, never sent to a model."""
+
+from typing import Any
+
+from app.orchestration.orchestrator import Orchestrator, Request
+from tests.conftest import Script, identity
+from tests.fake_his import FakeHis
+
+DISCHARGE = frozenset({"ipdDischarge.fill"})
+RADIOLOGY = frozenset({"radiologyReport.create"})
+ROUTE = "sample-result-entry/radiology/UHID%2F9/12/34/456"
+
+
+async def test_discharge_fills_only_type_date_and_time(engine: Orchestrator, script: Script, his: FakeHis) -> None:
+    script.steps = [[("draft_discharge", {"discharge_type": "normal", "date": "2026-12-17", "time": "16:30"})], "Ok."]
+
+    reply = await engine.handle(identity(DISCHARGE), Request("normal discharge aaj 4:30 pm", route="ipd-billing"))
+
+    (patch,) = reply.commands
+    assert patch.type == "patch_fields" and patch.form_id == "ipdDischargeForm"
+    assert patch.values == {"type": "normal", "date": "2026-12-17", "time": "4:30 PM"}
+    assert his.prepared == []
+
+
+async def test_a_date_that_is_not_one_fills_nothing(engine: Orchestrator, script: Script) -> None:
+    script.steps = [[("draft_discharge", {"discharge_type": "death", "date": "31-02"})], "Date batayein."]
+
+    reply = await engine.handle(identity(DISCHARGE), Request("death discharge", route="ipd-billing"))
+
+    assert reply.commands == []
+
+
+async def dictate(engine: Orchestrator, message: str, caps: Any = RADIOLOGY) -> Any:
+    return await engine.handle(identity(caps), Request(message, route=ROUTE))
+
+
+async def test_dictation_goes_to_the_open_report_word_for_word_and_to_no_model(
+    engine: Orchestrator, script: Script
+) -> None:
+    reply = await dictate(engine, "report: Both lung fields are clear.\nImpression: normal study")
+
+    (patch,) = reply.commands
+    assert patch.form_id == "radiologyReportForm"
+    assert patch.values == {"test": "456", "text": "Both lung fields are clear.\nImpression: normal study"}
+    assert script.seen == [] and "lung" not in reply.text and reply.meta["private"] is True
+
+
+async def test_headings_are_kept_and_hindi_commands_work(engine: Orchestrator, script: Script) -> None:
+    findings = await dictate(engine, "Findings: no fracture seen")
+    hindi = await dictate(engine, "report mein likho no acute abnormality")
+
+    assert findings.commands[0].values["text"] == "Findings: no fracture seen"
+    assert hindi.commands[0].values["text"] == "no acute abnormality"
+    assert script.seen == []
+
+
+async def test_long_text_without_report_word_is_not_sent_to_the_model(engine: Orchestrator, script: Script) -> None:
+    reply = await dictate(engine, "the liver is normal in size and shape with no focal lesion seen anywhere")
+
+    assert reply.commands == [] and script.seen == [] and "report:" in reply.text
+
+
+async def test_a_question_still_reaches_the_assistant(engine: Orchestrator, script: Script) -> None:
+    script.steps = ["Save button dabayein."]
+
+    reply = await dictate(engine, "report kaise save karu?")
+
+    assert reply.commands == [] and len(script.seen) == 1
+
+
+async def test_dictation_needs_the_radiology_right(engine: Orchestrator, script: Script) -> None:
+    reply = await dictate(engine, "report: clear", caps=frozenset())
+
+    assert reply.scope == "no_permission" and reply.commands == [] and script.seen == []

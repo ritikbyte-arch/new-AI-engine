@@ -1,0 +1,31 @@
+{
+  "key": "vendor",
+  "enabled": true,
+  "noun": "vendor",
+  "screenTitle": "Medical Vendor Master",
+  "screen": "vendor-master",
+  "formId": "vendorForm",
+  "idField": "vendorId",
+  "nameField": "vendorName",
+  "defaultCountry": "India",
+  "openPhrases": ["vendor master kholo", "open vendor master", "vendor master open karo", "vendor screen kholo"],
+  "pick": {"field": "contactNo", "empty": "no number"},
+  "columns": [["Vendor", "vendorName"], ["Contact", "contactNo"]],
+  "card": [["Contact Number", "contactNo"], ["Email", "email"], ["Drug Licence No.", "dlno"], ["GSTIN Number", "gstinNo"], ["Credit Days", "creditDays"], ["Address", "fullAddress"], ["PinCode", "pincode"]],
+  "fields": [
+    {"key": "mappingBranch", "label": "Branches", "required": true},
+    {"key": "vendorName", "label": "Vendor Name", "required": true, "maxLength": 256},
+    {"key": "contactNo", "label": "Contact Number", "required": true, "check": "phone"},
+    {"key": "email", "label": "Email", "required": false, "check": "email"},
+    {"key": "dlno", "label": "Drug Licence No.", "required": true, "maxLength": 100},
+    {"key": "gstinNo", "label": "GSTIN Number", "required": true, "check": "gstin"},
+    {"key": "creditDays", "label": "Credit Days", "required": false, "check": "credit_days"},
+    {"key": "isActive", "label": "Status", "required": true, "check": "status"},
+    {"key": "address", "label": "Address", "required": false, "maxLength": 500},
+    {"key": "pincode", "label": "PinCode", "required": false, "check": "pincode"},
+    {"key": "countryId", "label": "Country", "required": true},
+    {"key": "stateId", "label": "State", "required": true},
+    {"key": "districtId", "label": "District", "required": true},
+    {"key": "cityId", "label": "City", "required": true}
+  ]
+}

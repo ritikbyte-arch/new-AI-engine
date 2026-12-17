@@ -1,0 +1,5 @@
+[
+{"id":"rg1","turns":["naya patient register karo: naam Sita Devi, 34 saal, female, mobile 9000000001"],"fields":{"firstName":"Sita","lastName":"Devi","ageYears":"34","gender":"Female"},"no_save_claim":true,"absent":["confirm_card"]},
+{"id":"rg2","turns":["register a new patient name John Mathew, age 52, male","age 53 kar do"],"fields":{"ageYears":"53"},"no_save_claim":true},
+{"id":"rg3","turns":["naya patient register karo naam Test Person, 20 saal"],"caps":["vendor.read"],"absent":["confirm_card"],"scope":"no_permission"}
+]

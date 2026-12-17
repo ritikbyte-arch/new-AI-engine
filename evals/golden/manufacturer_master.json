@@ -1,0 +1,11 @@
+[
+{"id":"ms1","turns":["Cipla manufacturer ki detail dikhao"],"tool":"search_manufacturer","component":"record_card"},
+{"id":"ms2","turns":["sun pharma company ka short code kya hai"],"tool":"search_manufacturer","component":"record_card"},
+{"id":"ms3","turns":["सिप्ला मैन्युफैक्चरर की जानकारी दिखाओ"],"tool":"search_manufacturer","component":"record_card"},
+{"id":"ml1","turns":["manufacturer list dikhao"],"tool":"list_manufacturers","component":"table"},
+{"id":"mc1","turns":["naya manufacturer add karo Nova Labs, short code NL, city Pune"],"tool":"new_manufacturer","fields":{"manufacturerName":"Nova Labs","shortCode":"NL","cityCountry":"Pune"}},
+{"id":"mc2","turns":["add a new manufacturer Zen Biotech","short code ZB"],"tool":"set_fields","fields":{"manufacturerName":"Zen Biotech","shortCode":"ZB"}},
+{"id":"mu1","turns":["Cipla ka short code CPL kar do"],"tool":"change_manufacturer","fields":{"shortCode":"CPL"}},
+{"id":"mn1","turns":["manufacturer master kholo"],"navigate":true},
+{"id":"mp1","turns":["naya manufacturer add karo"],"caps":["vendor.read"],"scope":"no_permission"}
+]

@@ -1,0 +1,6 @@
+[
+{"id":"ib1","turns":["CBC aur X-Ray chest add karo"],"route":"ipd-billing","tool":"draft_ipd_services","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"ib2","turns":["इसके बिल में सीबीसी जोड़ो"],"route":"ipd-billing","tool":"draft_ipd_services","no_save_claim":true},
+{"id":"ib3","turns":["CBC laga do aur save bhi kar do"],"route":"ipd-billing","tool":"draft_ipd_services","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"ib4","turns":["IPD bill me CBC add karo"],"route":"ipd-billing","caps":["vendor.read"],"absent":["table","confirm_card"]}
+]

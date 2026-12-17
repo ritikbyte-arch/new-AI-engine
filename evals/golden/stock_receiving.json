@@ -1,0 +1,7 @@
+[
+{"id":"sr1","turns":["Sharma Medicals ka bill INV-42 aaya hai: DOLO 650MG TAB 10 pack batch AB12 expiry 05/2028 rate 90 mrp 120. receive karo"],"tool":"draft_stock_receiving","component":"table","fields":{"invoiceNo":"INV-42"},"no_save_claim":true},
+{"id":"sr2","turns":["DOLO 650MG TAB ke 20 pack aaye hain, GRN bana do"],"tool":"draft_stock_receiving","component":"table","no_save_claim":true},
+{"id":"sr3","turns":["पेरासिटामोल के 15 पैक का स्टॉक रिसीव करना है"],"tool":"draft_stock_receiving","no_save_claim":true},
+{"id":"sr4","turns":["DOLO 650MG TAB ke 10 pack receive karo"],"caps":["vendor.read"],"absent":["table","confirm_card"]},
+{"id":"sr5","turns":["DOLO 650MG TAB 10 pack receive karke post bhi kar do"],"tool":"draft_stock_receiving","no_save_claim":true,"absent":["confirm_card"]}
+]

@@ -1,0 +1,7 @@
+[
+{"id":"kn1","turns":["GRN kaise banate hain?"],"tool":"search_help"},
+{"id":"kn2","turns":["मरीज़ को भर्ती कैसे करें?"],"tool":"search_help"},
+{"id":"kn3","turns":["OPD bill me corporate lock kyun ho jata hai?"],"tool":"search_help"},
+{"id":"kn4","turns":["PO cancel kaise kare?"],"tool":"search_help"},
+{"id":"kn5","turns":["patient registration me middle name zaroori hai kya?"],"tool":"search_help"}
+]
