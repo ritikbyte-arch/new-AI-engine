@@ -11,6 +11,7 @@ import uuid
 from app.agents.context import Turn
 
 SCREEN, FORM_ID = "sample-result-entry", "labResultForm"
+KEPT = "[lab values, not stored]"
 _PART = re.compile(r",(?!\d{3}\b)|;|\n|\s+(?:aur|and|और)\s+", re.IGNORECASE)
 _VALUE = r"[<>]?\s?-?\d+(?:\.\d+)?|positive|negative|non[- ]?reactive|reactive|nil|absent|present|trace"
 _PAIR = re.compile(

@@ -9,6 +9,7 @@ import uuid
 from app.agents.context import Turn
 
 SCREEN, FORM_ID = "sample-result-entry/radiology/", "radiologyReportForm"
+KEPT = "[radiology dictation, not stored]"
 # an instruction that is not part of the report, then a heading that is
 _COMMAND = re.compile(
     r"^\s*(?:(?:report|रिपोर्ट)\s*(?:(?:mein|me|में)\s+)?(?:likho|likh do|type|dalo|likhiye|लिखो)\s*[:-]?"

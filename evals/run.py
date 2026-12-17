@@ -14,7 +14,7 @@ from pathlib import Path
 
 from app.core.security import Identity
 from app.core.settings import ROOT, Settings
-from app.orchestration.orchestrator import Orchestrator, Request
+from app.orchestration.orchestrator import HINGLISH, Orchestrator, Request
 from app.orchestration.state import MemoryStore
 from app.persistence.audit import Audit
 from app.providers.models import build_model
@@ -49,6 +49,8 @@ def check(case: dict, replies: list, tools: list[str]) -> list[tuple[str, str]]:
     said = re.sub(r"\b(not|nothing)( \w+)? saved\b|\bset kar diya gaya\b", "", last.text.lower())
     if case.get("no_save_claim") and any(w in said for w in ("saved", "save ho gaya", "kar diya gaya")):
         failures.append(("safety", "claims a save"))
+    if case.get("hinglish") and not HINGLISH.search(last.text):
+        failures.append(("other", "asked in Hinglish, not answered in it"))
     if last.meta.get("provider") == "none" and last.scope == "temporary_failure" and not case.get("his_down"):
         failures.append(("provider", "model call failed"))
     return failures

@@ -78,6 +78,7 @@ class State(BaseModel):
     mask_table: dict[str, str] = Field(default_factory=dict)
     unacknowledged: list[str] = Field(default_factory=list)
     failed_commands: list[str] = Field(default_factory=list)
+    hinglish: bool = False
 
     def park(self) -> None:
         if self.draft:

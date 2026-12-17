@@ -72,3 +72,12 @@ async def test_dictation_needs_the_radiology_right(engine: Orchestrator, script:
     reply = await dictate(engine, "report: clear", caps=frozenset())
 
     assert reply.scope == "no_permission" and reply.commands == [] and script.seen == []
+
+
+async def test_dictation_is_logged_as_dictation_not_as_registration(engine: Orchestrator) -> None:
+    who = identity(caps=frozenset({"radiologyReport.create"}))
+    route = "sample-result-entry/radiology/GWS/1/1/78/3136"
+    await engine.handle(who, Request(message="report: lungs clear", route=route))
+    (turn,) = (await engine.audit.overview(who.hosp_id))["recent"]
+    assert turn["question"] == "[radiology dictation, not stored]"
+    assert "lungs clear" not in str(turn)

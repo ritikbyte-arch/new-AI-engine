@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -46,6 +47,11 @@ from app.responses import schemas as s
 from app.tools.his_client import CircuitBreaker, HisClient, HisDenied, HisError, HisUnavailable
 
 log = logging.getLogger("his_ai")
+
+# words that are Hindi in Latin letters and never plain English
+HINGLISH = re.compile(
+    r"\b(kar|karo|karna|karein|hai|hain|ko|ka|ke|mein|dikhao|batao|kitne|kitna|kya|kaise|aaj|chahiye|nahi)\b", re.IGNORECASE
+)
 
 INSTRUCTIONS = """You are the assistant inside a Hospital Information System, talking to non-technical staff.
 Understand English, Hindi (Devanagari) and Hinglish with typos and half sentences. Reply in the user's
@@ -165,6 +171,7 @@ class Orchestrator:
         }
         text = ""
         private = bool(uhid)  # patient details: not for a model, the history or the log
+        kept = registration.KEPT  # what the history and the log say instead of a private message
         try:
             if not self.settings.enabled:
                 turn.scope = "temporary_failure"
@@ -175,10 +182,10 @@ class Orchestrator:
                 turn.open_screen(opened)
                 text = f"{opened.screen_title} khol raha hoon."
             elif request.route.startswith(dictation.SCREEN) and (words := dictation.read(request.message)) is not None:
-                private = True
+                private, kept = True, dictation.KEPT
                 turn.fixed_text = dictation.apply(turn, request.route, words)
             elif request.route.startswith(lab_result.SCREEN + "/") and (values := lab_result.read(request.message)):
-                private = True
+                private, kept = True, lab_result.KEPT
                 turn.fixed_text = lab_result.apply(turn, request.route, values)
             elif (details := registration.read(request.message, state.registration is not None)) is not None:
                 private = True
@@ -221,14 +228,14 @@ class Orchestrator:
             final += f"\n\nSource: {turn.sources[0]}"
 
         if request.message:
-            said_now = registration.KEPT if private and not uhid else masker.mask(request.message)
+            said_now = kept if private and not uhid else masker.mask(request.message)
             state.remember(said_now, masker.mask(final))
         state.mask_table = masker.table
         await self.store.save(identity.scope_key, state)
 
         duration = int((time.monotonic() - started) * 1000)
         detail = {
-            "user": registration.KEPT if private and not uhid else masker.mask(request.message) or f"[{request.action}]",
+            "user": kept if private and not uhid else masker.mask(request.message) or f"[{request.action}]",
             "reply": masker.mask(final),
             "tools": turn.tools,
             "scope": turn.scope,
@@ -289,6 +296,12 @@ class Orchestrator:
         state, draft = turn.state, turn.state.draft
         # only the screen's name: the rest of an address can hold a patient's UHID and ids
         lines = [f"Current screen: {request.route.split('/')[0] or 'unknown'}."]
+        if HINGLISH.search(request.message):
+            state.hinglish = True
+        elif len(request.message.split()) > 3:
+            state.hinglish = False  # a whole sentence in another language; a short fragment keeps the last one
+        if state.hinglish:
+            lines.append("The user writes Hinglish: reply in Hinglish (Hindi in Latin letters), not English.")
         if draft:
             lines.append(
                 f"Active form ({draft.mode} {draft.spec.noun}): "

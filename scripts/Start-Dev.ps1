@@ -22,6 +22,8 @@ switch ($Part) {
         dotnet build HISWEBAPI.csproj -o $out --nologo -v q
         $env:ASPNETCORE_ENVIRONMENT = 'Development'
         $env:ASPNETCORE_URLS = 'http://localhost:5267'
+        # kept in Redis, so admin switches and approvals survive a restart, as in production
+        $env:Redis__Configuration = '127.0.0.1:6379'
         $env:AiAssistant__Enabled = 'true'
         $env:AiAssistant__BaseUrl = 'http://127.0.0.1:8100/'
         $env:AiAssistant__PrivateKeyPath = Join-Path $HOME '.his-ai\delegation_private.pem'

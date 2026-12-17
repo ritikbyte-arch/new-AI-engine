@@ -34,3 +34,13 @@ async def test_the_open_screen_gives_the_topic(engine: Orchestrator, script: Scr
 async def test_nothing_is_offered_without_a_topic(engine: Orchestrator, script: Script) -> None:
     script.steps = ["Namaste."]
     assert (await ask(engine, "hello")).suggestions == []
+
+
+async def test_hinglish_keeps_hinglish_for_a_short_follow_up(engine: Orchestrator, script: Script) -> None:
+    hint = "reply in Hinglish"
+    for text, expected in (("vendor band kar do", True), ("general room", True),
+                           ("please show me the vendor list", False)):
+        script.steps = ["ok"]
+        script.seen.clear()
+        await ask(engine, text)
+        assert (hint in str(script.seen)) is expected, text
