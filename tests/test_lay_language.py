@@ -115,3 +115,13 @@ async def test_a_change_with_no_record_named_asks_which_one(engine: Orchestrator
 
     assert "kiska" in reply.text.lower() or "naam" in reply.text.lower()
     assert "koi form nahi bhara" not in reply.text
+
+
+@pytest.mark.parametrize("message", ["doctor sahab ko ek naya patient admit karna hai", "Dr ji ke liye patient admit karna hai"])
+async def test_a_title_is_not_a_doctor_name_so_admit_still_opens_the_admission_screen(
+    engine: Orchestrator, script: Script, message: str
+) -> None:
+    reply = await engine.handle(identity(frozenset({"ipdAdmission.create"})), Request(message))
+
+    assert script.seen == []
+    assert [(c.type, c.route) for c in reply.commands] == [("navigate", "ipd-admission")]

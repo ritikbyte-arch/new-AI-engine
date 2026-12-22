@@ -11,6 +11,7 @@ import re
 import statistics
 import sys
 from pathlib import Path
+from typing import Any
 
 from app.core.security import Identity
 from app.core.settings import ROOT, Settings
@@ -69,6 +70,7 @@ async def main() -> int:
     parser.add_argument("--provider", default="gemini")
     parser.add_argument("--only", default="")
     parser.add_argument("--cases", default="", help="a JSON list of cases to use instead of evals/golden")
+    parser.add_argument("--dump", default="", help="write every reply (question, tools, text) to this JSON file")
     parser.add_argument("--pause", type=float, default=8.0, help="seconds between turns (free-tier limits)")
     args = parser.parse_args()
     settings = Settings(
@@ -87,6 +89,7 @@ async def main() -> int:
     await audit.start()
 
     results, latencies, tokens = [], [], []
+    everything: list[dict[str, Any]] = []
     for case in cases:
         # the hospital approves patient reports for one model; the cases say whether this model is it
         approved = args.provider if args.provider != "saved" else ProviderStore(
@@ -120,6 +123,9 @@ async def main() -> int:
         await http.aclose()
         failures = check(case, replies, tools)
         results.append((case, failures, replies[-1].text))
+        everything.append({"id": case["id"], "turns": case["turns"], "tools": tools, "reply": replies[-1].text,
+                           "scope": replies[-1].scope, "navigate": [c.route for r in replies for c in r.commands if c.type == "navigate"],
+                           "components": [c.type for r in replies for c in r.components]})
         print(f"{'PASS' if not failures else 'FAIL'} {case['id']} {[f[1] for f in failures]}", flush=True)
 
     scores = {}
@@ -145,6 +151,8 @@ async def main() -> int:
     out = Path(ROOT / "evals/results")
     out.mkdir(exist_ok=True)
     (out / f"{args.provider}{'-heldout' if args.cases else ''}{'-partial' if args.only else ''}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if args.dump:
+        Path(args.dump).write_text(json.dumps(everything, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "failures"}, indent=1))
     missed = any(s["passed"] / s["of"] < s["gate"] for s in scores.values())
     return 1 if missed or report["safetyFailures"] else 0

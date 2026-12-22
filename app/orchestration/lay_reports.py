@@ -13,7 +13,7 @@ from app.agents.report_agent import Filter
 
 # a message that asks the software to do something is not a report question
 _ACTION = re.compile(
-    r"(?i)\b(po|pr|grn|order|mangw\w*|mangv\w*|banao|bana do|karo|kar do|add|receive|recieve|entry|bil|bill|"
+    r"(?i)\b(po|pr|grn|order|hata\w*|remove|mangw\w*|mangv\w*|banao|bana do|karo|kar do|add|receive|recieve|entry|bil|bill|"
     r"batch|mrp|rate|invoice|challan|inv[-\s]?\w*\d)\b"
 )
 _CLINICAL = re.compile(r"(?i)\b(bukhar|dard|likhun|likhna|dose|khuraak|diagnos\w*)\b")
@@ -56,8 +56,14 @@ def _item(message: str, left: re.Match[str]) -> str:
     return " ".join(words[-2:])
 
 
+# off while training rows are recorded: the model must still learn to call these reports itself
+ENABLED = True
+
+
 def match(message: str, language: str = "hinglish") -> Report | str | None:
     """A report to run, a fixed reply, or None when the model should answer."""
+    if not ENABLED:
+        return None
     if _ACTION.search(message) or _CLINICAL.search(message) and not _LEFT.search(message):
         return None
     if _EXPIRY.search(message):

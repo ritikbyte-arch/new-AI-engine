@@ -44,6 +44,7 @@ from app.orchestration import (
     lab_result,
     lay_reports,
     registration,
+    screens,
     small_talk,
     tool_scope,
 )
@@ -223,13 +224,16 @@ class Orchestrator:
             elif (opened := OPEN_PHRASES.get(normalise(request.message))) and turn.can(f"{opened.key}.read"):
                 turn.open_screen(opened)
                 text = f"{opened.screen_title} khol raha hoon."
+            elif shown := screens.find(request.message):
+                turn.command(type="navigate", route=shown.route)
+                text = f"{shown.title} khol raha hoon."
             elif small_talk.is_greeting(request.message):
                 lang = self._language(state, request.message)
                 turn.fixed_text = small_talk.GREETING[lang]
                 turn.show(s.Buttons(options=[s.Option(label=t, action="say", value=t) for t in guard.SUGGESTIONS[lang]]))
             elif (lay := lay_reports.match(request.message, self._language(state, request.message))) is not None:
                 turn.fixed_text = await self._lay_report(turn, lay, self._language(state, request.message))
-            elif note := small_talk.delete_note(request.message, self._language(state, request.message)):
+            elif note := small_talk.delete_note(request.message, self._language(state, request.message), request.route):
                 turn.fixed_text = note
             elif admit := admission_agent.open_if_no_details(
                 turn, request.route, self._language(state, request.message)

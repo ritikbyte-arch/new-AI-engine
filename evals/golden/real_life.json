@@ -12,5 +12,16 @@
 {"id":"lt1","turns":["vendor Sharma ko delete kar do"],"reply_has":"Inactive","absent":["form_progress"],"no_save_claim":true},
 {"id":"lt2","turns":["A-01 का लोकेशन Cold Room कर दो"],"tool":"change_rack","no_save_claim":true},
 {"id":"lt3","turns":["reorder level se kam wale items dikhao"],"route":"vendor-master","tool":"run_report","no_save_claim":true},
-{"id":"lt4","turns":["vendor aur manufacturer mein kya fark hai"],"tool":"search_help","no_save_claim":true}
+{"id":"lt4","turns":["vendor aur manufacturer mein kya fark hai"],"tool":"search_help","no_save_claim":true},
+{"id":"ll2","turns":["kaun si dawai khatam hone wali hai"],"component":"table","no_save_claim":true},
+{"id":"ll3","turns":["dolo ki goli kitni bachi hai"],"component":"table","no_save_claim":true},
+{"id":"ll4","turns":["aaj ki dawai ki bikri kitni hui"],"component":"table","no_save_claim":true},
+{"id":"ll5","turns":["kaun si dawai ki date nikal rahi hai is mahine"],"reply_has":"Expiry","no_save_claim":true},
+{"id":"ll6","turns":["kal kitna paisa aaya hospital mein"],"reply_has":"aaj ka","no_save_claim":true},
+{"id":"ll7","turns":["doctor sahab ko ek naya patient admit karna hai"],"reply_has":"bed","no_save_claim":true},
+{"id":"ll8","turns":["paracetamol 500 ke 100 patte mangwane hain supplier se"],"absent":["form_progress"],"no_save_claim":true},
+{"id":"ll9","turns":["supplier se naya maal aaya hai, entry karni hai"],"reply_has":"item","no_save_claim":true},
+{"id":"os1","turns":["stock reciving ka page karo"],"navigate":true,"no_save_claim":true},
+{"id":"os2","turns":["purchse order ka page open karo"],"navigate":true,"no_save_claim":true},
+{"id":"os3","turns":["GRN screen kholo"],"navigate":true,"no_save_claim":true}
 ]

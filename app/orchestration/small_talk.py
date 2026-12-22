@@ -53,8 +53,13 @@ _NO_DELETE = {
 }
 
 
-def delete_note(message: str, language: str) -> str:
-    """The fixed reply for "delete this vendor/manufacturer/rack", or "" for any other message."""
-    if _DELETE.search(message) and _MASTER.search(message) and not _DUPLICATE.search(message):
+_MASTER_SCREENS = ("vendor-master", "medical-store-master")
+
+
+def delete_note(message: str, language: str, route: str = "") -> str:
+    """The fixed reply for "delete this vendor/manufacturer/rack", or "" for any other message.
+    On a master screen the record is meant even when the sentence only names it ("ORNIDAZOLE ko delete kar do")."""
+    on_master_screen = route.split("?")[0] in _MASTER_SCREENS
+    if _DELETE.search(message) and (_MASTER.search(message) or on_master_screen) and not _DUPLICATE.search(message):
         return _NO_DELETE[language]
     return ""

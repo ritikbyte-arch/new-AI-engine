@@ -19,6 +19,7 @@ _DETAIL = re.compile(
     r"\b(dr|doctor|ward|room|bed|icu|nicu|deluxe|general|private|semi|suite|vip|twin|single)\b|डॉक्टर|वार्ड|कमरा|बेड",
     re.IGNORECASE,
 )
+_TITLE = re.compile(r"\b(?:doctor|dr)\.?\s+(?:sahab|saab|sahib|ji|sir|madam|mam)\b", re.IGNORECASE)
 _OPENED = {
     "en": "I opened IPD Admission. Choose the patient there, then tell me the doctor, room type and bed and I will fill them. You press Save.",
     "hinglish": "IPD Admission screen khol di hai. Wahan patient chuniye, phir doctor, room type aur bed bataiye, main bhar dunga. Save aap dabayenge.",
@@ -28,7 +29,7 @@ _OPENED = {
 
 def open_if_no_details(turn: Turn, route: str, lang: str) -> str:
     """"Patient ko admit karo" with no doctor, room or bed: open the screen and ask. "" when this is not that message."""
-    message = turn.message
+    message = _TITLE.sub("", turn.message)  # "doctor sahab ko" is how people address, not which doctor
     if (
         route.split("/")[0] == SCREEN
         or not turn.can("ipdAdmission.create")
