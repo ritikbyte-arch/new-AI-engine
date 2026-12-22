@@ -7,8 +7,9 @@ user to a screen they already have in the menu; HIS enforces rights on every rea
 import re
 from dataclasses import dataclass
 from difflib import get_close_matches
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import BeforeValidator
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
@@ -73,7 +74,12 @@ ScreenName = Literal[
 ]
 
 
-async def open_screen(ctx: RunContext[Turn], screen: ScreenName) -> str:
+def _route(value: object) -> object:
+    """The model may write "OPD-Billing" or "opd billing"; the allowlist still decides what opens."""
+    return re.sub(r"[\s_]+", "-", value.strip().lower()) if isinstance(value, str) else value
+
+
+async def open_screen(ctx: RunContext[Turn], screen: Annotated[ScreenName, BeforeValidator(_route)]) -> str:
     """Open one of these HIS screens when the user only wants to go there ("stock receiving kholo",
     "GRN ka page", "purchase order screen"). Use it for any screen except Vendor, Manufacturer and Rack master
     (those have their own open_ tool). Do not use it to fill, change or save anything.

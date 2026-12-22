@@ -24,11 +24,19 @@ _NOT_AN_ITEM = frozenset(
 _LOW = re.compile(r"(?i)re-?order|nichh?e|khatam|kam\s+pad|kam\s+ho|dawai\s+kam|dawa\s+kam|stock\s+kam|low\s+stock|shortage|out of stock")
 _ASKING = re.compile(r"(?i)\b(kon|kaun|kaunsi|konsi|kaun si|kya|kitn\w*|dikhao|batao|bataiye|list|which|show|what)\b")
 _EXPIRY = re.compile(r"(?i)\bexpir\w*|date\s+nikal|date\s+nikl|expire\s+ho")
-_SALE = re.compile(r"(?i)\bbikri\b|\bsales?\b|बिक्री")
+_SALE = re.compile(r"(?i)\bbik(ri|ree|hi|i|a|e|ti|ta)\b|\bbech\w*|\bsales?\b|बिक्री|बिकी|बिका|बेच")
+_ADMITTED = re.compile(r"(?i)\b(kitn\w*|how many)\b.*\b(admit\w*|bharti|bhart\w*)\b|\b(admit\w*|bharti)\b.*\b(kitn\w*|how many)\b")
+_BEDS_FREE = re.compile(r"(?i)\bkhali\b.*\bbeds?\b|\bbeds?\b.*\b(khali|free|available|vacant|empty)\b|\b(free|available|vacant|empty)\b.*\bbeds?\b")
+_BED_ACTION = re.compile(r"(?i)\bbeds?\s*(no\.?\s*)?\d|\b(karna|karne|kar do|karo|shift\w*|badal\w*|transfer\w*|chahiye|documents?)\b")
+_DETAIL = re.compile(r"(?i)credit|period|gst\w*|phone|number|licen[cs]e|email|address|city|short\s*code|\bcode\b|\bdin\b|contact")
+_PO = re.compile(r"(?i)\bpo\b|purchase\s+orders?")
+_LAST_WEEK = re.compile(r"(?i)pichh?le\s+hafte|last\s+week|पिछले\s+हफ्ते")
+_COUNTING = re.compile(r"(?i)\bkitn\w*|how\s+many|\bcount\b|\btotal\b")
+_PO_ACTION = re.compile(r"(?i)banao|bana\s+do|karo|kar\s+do|approve|delete|cancel|hata")
 _COLLECTION = re.compile(r"(?i)paisa|collection|kamai|income|कलेक्शन")
 _PATIENTS_TODAY = re.compile(r"(?i)\b(kitne|how many)\b.*\bpatients?\b|\bpatients?\b.*\b(kitne|aaye|aaya|how many)\b")
 _LEFT = re.compile(r"(?i)\bkitn[aie]\s+(?:bach\w+|stock)|\bstock\s+kitn[aie]|\bkitn[aie]\s+hai\b")
-_TODAY = re.compile(r"(?i)\baaj\b|\btoday\b|आज")
+_TODAY = re.compile(r"(?i)\b(aaj|aj|aajj)\b|\btoday\b|आज")
 _YESTERDAY = re.compile(r"(?i)\bkal\b|\byesterday\b|कल")
 
 _NO_EXPIRY = {
@@ -64,21 +72,30 @@ def match(message: str, language: str = "hinglish") -> Report | str | None:
     """A report to run, a fixed reply, or None when the model should answer."""
     if not ENABLED:
         return None
+    if _LAST_WEEK.search(message) and _PO.search(message) and _COUNTING.search(message) and not _PO_ACTION.search(message):
+        return Report("purchaseOrder", from_date="last week")
     if _ACTION.search(message) or _CLINICAL.search(message) and not _LEFT.search(message):
         return None
     if _EXPIRY.search(message):
         return _NO_EXPIRY[language]
     if _COLLECTION.search(message) and _YESTERDAY.search(message) and not _TODAY.search(message):
         return _ONLY_TODAY[language]
+    if _COLLECTION.search(message) and not _YESTERDAY.search(message) and not _DETAIL.search(message):
+        return Report("todayActivity")
     if _SALE.search(message):
         if _TODAY.search(message):
             return Report("pharmacySale", from_date="today", to_date="today")
         if _YESTERDAY.search(message):
             return Report("pharmacySale", from_date="yesterday", to_date="yesterday")
         return None
+    if not _BED_ACTION.search(message):
+        if _BEDS_FREE.search(message):
+            return Report("availableBeds")
+        if _ADMITTED.search(message):
+            return Report("admittedPatient")
     if _LOW.search(message) and _ASKING.search(message):
         return Report("lowStock")
-    if (left := _LEFT.search(message)) and not re.search(r"(?i)patient|bed|paisa|ward", message):
+    if (left := _LEFT.search(message)) and not _DETAIL.search(message) and not re.search(r"(?i)patient|bed|paisa|ward", message):
         if item := _item(message, left):
             return Report("itemStock", [Filter(field="item", op="contains", value=item)])
         return None

@@ -131,3 +131,97 @@ async def test_a_title_is_not_a_doctor_name_so_admit_still_opens_the_admission_s
 def test_a_reorder_level_question_runs_the_low_stock_report(message: str) -> None:
     found = lay_reports.match(message)
     assert isinstance(found, lay_reports.Report) and found.dataset == "lowStock"
+
+
+@pytest.mark.parametrize("message", [
+    "aaj kitni dawai bikhi", "aaj kitni dawai biki", "aaj kitna maal bika", "aaj dawai kitni bech di",
+    "aaj ki sale kitni hui", "aj ki bikree kitni hui", "आज कितनी दवाई बिकी",
+])
+def test_every_way_of_asking_what_sold_today_runs_the_sales_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "pharmacySale"
+
+
+@pytest.mark.parametrize("message", [
+    "abhi ward mein kitne mareez admit hain", "kitne patient admit hain abhi", "how many patients are admitted",
+    "abhi kitne mareez bharti hain",
+])
+def test_how_many_are_admitted_runs_the_admitted_patient_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "admittedPatient"
+
+
+@pytest.mark.parametrize("message", [
+    "sister general ward mein bed khali hai kya", "kaun kaun se bed khali hain", "khali bed kitne hain",
+    "how many beds are free", "bed available hai kya",
+])
+def test_free_bed_questions_run_the_available_beds_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "availableBeds"
+
+
+@pytest.mark.parametrize("message", [
+    "naye mareez ko admit karna hai", "is patient ko admit kar do", "bed 4 wale patient ko shift karo",
+    "patient ko admit karne ke liye kitne documents chahiye",
+])
+def test_admitting_or_moving_someone_is_not_a_bed_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert not (isinstance(found, lay_reports.Report) and found.dataset in ("admittedPatient", "availableBeds"))
+
+
+# --- live chat 2026-12-22, second round -------------------------------------------------------------------------
+
+def test_a_question_about_one_vendor_detail_is_not_a_stock_question() -> None:
+    for message in ("Sharma Medicals ka credit period kitna hai", "Sharma ka phone number kya hai", "XYZ ka GSTIN kitna hai"):
+        assert lay_reports.match(message) is None
+
+
+@pytest.mark.parametrize("message", ["bhai aaj ka collection kitna hua", "aaj ka collection batao", "today's collection"])
+def test_todays_collection_is_the_today_activity_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "todayActivity"
+
+
+@pytest.mark.parametrize("message", ["pichle hafte kitne PO bane the", "how many purchase orders last week", "pichle hafte kitne purchase order bane"])
+def test_last_weeks_purchase_orders_are_counted_for_that_week(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "purchaseOrder" and found.from_date == "last week"
+
+
+@pytest.mark.parametrize("message", ["Cipla ka short code kya hai", "Sharma Medicals ka GSTIN kya hai", "Zydus ka short code batao"])
+def test_a_detail_question_never_offers_the_open_form_to_the_model(message: str) -> None:
+    from app.forms.form import Draft
+
+    state = State()
+    state.draft = Draft(module="rack")
+    offered = needed(message, "medical-store-master?tab=rack", state) or set()
+    assert "set_fields" not in offered and {"vendor", "manufacturer"} <= offered
+
+
+@pytest.mark.parametrize("message", ["thanks", "thanks, bahut badiya", "shukriya", "dhanyavad", "ok thanks", "धन्यवाद", "theek hai shukriya"])
+def test_thanks_gets_a_polite_fixed_reply(message: str) -> None:
+    from app.orchestration import small_talk
+
+    assert small_talk.is_thanks(message)
+
+
+def test_a_thanks_sentence_with_a_task_is_still_a_task() -> None:
+    from app.orchestration import small_talk
+
+    assert not small_talk.is_thanks("thanks, ab vendor list dikhao")
+
+
+def test_help_for_printing_says_there_is_none() -> None:
+    from app.agents.knowledge_agent import has_answer
+    from app.knowledge.search import search
+
+    assert not has_answer("print bill", search("print bill"))
+    assert has_answer("add vendor", search("add vendor"))
+
+
+async def test_the_open_screen_tool_accepts_capitals_and_spaces(engine: Orchestrator, script: Script) -> None:
+    script.steps = [[("open_screen", {"screen": "OPD-Billing"})], "OPD Billing khul gayi."]
+
+    reply = await engine.handle(identity(), Request("mujhe wo jagah dikhao jahan OPD ka bill banta hai"))
+
+    assert [(c.type, c.route) for c in reply.commands] == [("navigate", "opd-billing")]

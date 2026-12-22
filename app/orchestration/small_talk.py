@@ -23,6 +23,24 @@ _ONE_AT_A_TIME = {
 }
 
 
+_THANKS_WORDS = frozenset(
+    "thanks thank you thx ok okay shukriya shukria dhanyavad dhanyawad bahut bohot badiya badhiya accha achha theek thik hai "  # noqa: SIM905
+    "great nice good sir ji mam madam sister bhai doctor धन्यवाद शुक्रिया बहुत बढ़िया अच्छा ठीक है जी".split()
+)
+_THANKS_CORE = frozenset(["thanks", "thank", "thx", "shukriya", "shukria", "dhanyavad", "dhanyawad", "badiya", "badhiya", "धन्यवाद", "शुक्रिया", "बढ़िया"])
+THANKS = {
+    "en": "You're welcome! Tell me if you need anything else.",
+    "hinglish": "Aapka swagat hai! Aur kuch chahiye to bataiye.",
+    "hi": "आपका स्वागत है! और कुछ चाहिए तो बताइए।",
+}
+
+
+def is_thanks(message: str) -> bool:
+    """True for a message that only says thank you ("thanks, bahut badiya"); one with a task in it is not."""
+    words = re.findall(r"[\w\u0900-\u097F]+", message.lower())
+    return bool(words) and set(words) <= _THANKS_WORDS and bool(set(words) & _THANKS_CORE)
+
+
 def is_greeting(message: str) -> bool:
     return normalise(message) in GREETINGS
 

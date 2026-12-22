@@ -233,6 +233,8 @@ class Orchestrator:
                 lang = self._language(state, request.message)
                 turn.fixed_text = small_talk.GREETING[lang]
                 turn.show(s.Buttons(options=[s.Option(label=t, action="say", value=t) for t in guard.SUGGESTIONS[lang]]))
+            elif small_talk.is_thanks(request.message):
+                turn.fixed_text = small_talk.THANKS[self._language(state, request.message)]
             elif (lay := lay_reports.match(request.message, self._language(state, request.message))) is not None:
                 turn.fixed_text = await self._lay_report(turn, lay, self._language(state, request.message))
             elif note := small_talk.delete_note(request.message, self._language(state, request.message), request.route):

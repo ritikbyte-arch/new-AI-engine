@@ -41,6 +41,12 @@ _ORDERING = re.compile(r"\bmangw\w*|\bmangv\w*|\bmanga\w*|\border\s+(?:dena|do|k
 _NEW_VENDOR = re.compile(r"(?:\bnaya|\bnaye|\bnayi|\bnew)\s+(?:vendor|supplier)|vendor\s+add", re.IGNORECASE)
 
 
+# "Cipla ka short code kya hai": a question about one record's detail, never a form to fill
+_DETAIL_FIELD = re.compile(r"short\s*code|\bgst\w*|credit|licen[cs]e|\bemail\b|\bphone\b|contact\s+number|\baddress\b", re.IGNORECASE)
+_ASKING = re.compile(r"\bkya\b|\bkitn\w*|\bkaun\w*|\bbata\w*|\bwhat\b|\bwhich\b|\bdikha\w*|\?", re.IGNORECASE)
+_CHANGING = re.compile(r"kar\s*do|\bkaro\b|\bkarna\b|\bkarni\b|badal\w*|\bchange\b|\bset\b|\bupdate\b|\brakh\w*|\bdaal\w*|\badd\b", re.IGNORECASE)
+
+
 def needed(message: str, route: str, state: State) -> set[str] | None:
     """Tool names or module keys for this turn, or None for every tool."""
     topics = {topic for pattern, found in _WORDS if re.search(pattern, message, re.IGNORECASE) for topic in found}
@@ -51,12 +57,15 @@ def needed(message: str, route: str, state: State) -> set[str] | None:
         topics |= {"draft_purchase_order", "draft_purchase_request"}
     if "draft_stock_receiving" in topics and _SUPPLIER_BILL.search(message):
         topics -= {"draft_opd_bill", "draft_ipd_services"}  # a supplier's bill is stock coming in, not a patient's bill
+    lookup = bool(_DETAIL_FIELD.search(message) and _ASKING.search(message) and not _CHANGING.search(message))
+    if lookup:
+        topics |= {"vendor", "manufacturer"}
     screen = route.split("/")[0]
     named = bool(topics)  # the words already say what this is about
     if not named:
         topics |= {key for key, module in modules().items() if screen and screen == module.screen.strip("/")}
     # a short follow-up ("45 kar do") belongs to the open form; a whole sentence about something else does not
-    if state.draft and (not named or len(message.split()) <= 4):
+    if state.draft and not lookup and (not named or len(message.split()) <= 4):
         topics |= {state.draft.module, "set_fields"}
     if state.selected and not named:
         topics.add(state.selected.module)
