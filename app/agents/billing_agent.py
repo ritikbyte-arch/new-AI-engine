@@ -10,7 +10,7 @@ import uuid
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.agents.data_agent import NO_PERMISSION
+from app.agents.data_agent import NO_PERMISSION, language, not_filled
 from app.orchestration.state import Bill
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
@@ -44,7 +44,7 @@ async def draft_ipd_services(ctx: RunContext[Turn], services: list[str]) -> str:
     except HisRejected as error:
         return turn.note(str(error))
     if draft["problems"]:
-        return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(draft["problems"]))
+        return not_filled(turn, draft["problems"])
     lines = [x["name"] for x in draft["services"]]
     if not lines:
         return turn.note("No service was named. Ask which services to add.")
@@ -63,6 +63,13 @@ async def draft_ipd_services(ctx: RunContext[Turn], services: list[str]) -> str:
     )
 
 
+_NEED_UHID = {
+    "en": "the patient's UHID is needed. Write it like 'UHID 12345'.",
+    "hinglish": "patient ka UHID chahiye. 'UHID 12345' likhkar bhejiye.",
+    "hi": "मरीज़ का UHID चाहिए। 'UHID 12345' लिखकर भेजिए।",
+}
+
+
 async def draft_opd_bill(ctx: RunContext[Turn], services: list[str] | None = None, doctor: str = "") -> str:
     """Put an OPD bill on the OPD Billing screen for the user to check, take payment and Save.
 
@@ -78,7 +85,8 @@ async def draft_opd_bill(ctx: RunContext[Turn], services: list[str] | None = Non
         return turn.note(NO_PERMISSION)
     previous = turn.state.bill
     if not turn.uhid and not previous:
-        return turn.note("Nothing was put on the screen. Ask the user for the patient's UHID, written as 'UHID 12345'.")
+        # code writes this reply: a small model otherwise says the draft is on the screen
+        return not_filled(turn, [_NEED_UHID[language(turn, turn.message)]])
     try:
         draft = await turn.his.opd_bill(
             {"services": [turn.masker.unmask(x) for x in services or []], "doctor": turn.masker.unmask(doctor)}
@@ -86,7 +94,7 @@ async def draft_opd_bill(ctx: RunContext[Turn], services: list[str] | None = Non
     except HisRejected as error:
         return turn.note(str(error))
     if draft["problems"]:
-        return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(draft["problems"]))
+        return not_filled(turn, draft["problems"])
 
     lines = [x["name"] for x in draft["services"]]
     current = Bill(

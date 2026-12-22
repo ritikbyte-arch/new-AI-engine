@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     request_timeout_seconds: float = 30.0
     # a model on the hospital's own computer is far slower; HIS's delegated token lasts 5 minutes
     local_timeout_seconds: float = 240.0
+    # send every model only the tools its question is about (always the case for a local model)
+    scope_tools: bool = False
     max_tool_calls: int = 8
     max_model_requests: int = 8
     # a question costs about 7,000 tokens: about 140 questions per user and 700 per hospital a day
@@ -59,6 +61,13 @@ class Settings(BaseSettings):
     # OTLP/HTTP collector, e.g. http://127.0.0.1:4318. Empty: no monitoring data is sent
     otel_endpoint: str | None = None
     admin_key: SecretStr | None = None
+
+    # voice: speech-to-text and text-to-speech through Sarvam AI (cloud). No key: voice is off, nothing is sent
+    sarvam_api_key: SecretStr | None = None
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_speaker: str = "priya"
 
     # providers set up from the AI Admin screen
     provider_store_file: Path = ROOT / ".data" / "providers.json"

@@ -103,3 +103,34 @@ async def test_low_stock_is_offered_only_with_its_right(engine: Orchestrator, sc
 )
 def test_help_covers_what_the_assistant_offers(question: str, source: str) -> None:
     assert search(question)[0].source == source
+
+
+@pytest.mark.parametrize(
+    "word, days_back",
+    [("today", 0), ("aaj", 0), ("yesterday", 1), ("kal", 1), ("आज", 0)],
+)
+async def test_a_day_word_is_turned_into_a_date_before_it_reaches_hIS(
+    engine: Orchestrator, script: Script, his: FakeHis, word: str, days_back: int
+) -> None:
+    """Live chat 2026-12-21: "aaj kitne OPD bill" failed because the model passed a word, not a date."""
+    from datetime import date, timedelta
+
+    script.steps = [[("run_report", {"dataset": "purchaseOrder", "from_date": word, "to_date": word})], "Ok."]
+    await engine.handle(REPORTER, Request("aaj ke PO"))
+    expected = (date.today() - timedelta(days=days_back)).isoformat()
+    assert his.report_queries[0]["from"] == expected and his.report_queries[0]["to"] == expected
+
+
+async def test_a_date_that_is_not_one_is_not_sent_to_hIS(engine: Orchestrator, script: Script, his: FakeHis) -> None:
+    script.steps = [[("run_report", {"dataset": "purchaseOrder", "from_date": "next tuesday"})], "Date batayein."]
+    await engine.handle(REPORTER, Request("PO dikhao"))
+    assert his.report_queries == []
+
+
+async def test_last_week_means_the_last_seven_days(engine: Orchestrator, script: Script, his: FakeHis) -> None:
+    from datetime import date, timedelta
+
+    script.steps = [[("run_report", {"dataset": "purchaseOrder", "from_date": "pichle hafte"})], "Ok."]
+    await engine.handle(REPORTER, Request("pichle hafte ke PO"))
+    assert his.report_queries[0]["from"] == (date.today() - timedelta(days=7)).isoformat()
+    assert his.report_queries[0]["to"] is None

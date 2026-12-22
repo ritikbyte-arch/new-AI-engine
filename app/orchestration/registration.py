@@ -25,6 +25,8 @@ _QUESTION = re.compile(r"(?i)\b(how|why|kaise|kyun|kyu|kitne|kitna|list|report|c
 _ASKING = re.compile(r"(?i)\?\s*$|\b(kya|zaroori|jaruri|required|mandatory|compulsory|optional)\b|ज़रूरी|जरूरी")
 _OTHER = re.compile(r"(?i)\b(vendor|supplier|manufacturer|rack|po|purchase|grn|staff)\b|वेंडर|रैक")
 
+_ADMITTING = re.compile(r"(?i)\badmit\w*|\badmission\b|\bbh?arti\b|\bbh?art[iy]\b|भर्ती|\bbed\b|\bward\b")
+
 _NAME = re.compile(
     r"(?i)(?:\b(?:naam|name)\b|नाम)\s*(?:is\b|hai\b|:|-)?\s*(?:(mr|mrs|ms|miss|master|baby|dr)\b\.?\s*)?"
     r"([A-Za-z][A-Za-z.' ]{0,60}?)"
@@ -75,8 +77,8 @@ def _only_fields(message: str) -> bool:
 
 def read(message: str, active: bool) -> dict[str, str] | None:
     """The fields to put on the screen ({} = only open it); None = not for us, the model may see the message."""
-    if _OTHER.search(message):
-        return None
+    if _OTHER.search(message) or _ADMITTING.search(message):
+        return None  # "naya patient admit karna hai" is an admission, not a registration
     fields = _fields(message)
     # "is middle name required?" is a question, not a patient called "required"; a number or age makes it data
     if _ASKING.search(message) and not fields.keys() & {"mobile", "ageYears"}:

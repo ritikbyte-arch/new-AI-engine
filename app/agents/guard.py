@@ -69,8 +69,23 @@ async def mark_not_integrated(ctx: RunContext[Turn]) -> str:
 
 _NUMBER = re.compile(r"\d[\d,]*\d|\d")
 _SAVED = re.compile(
-    r"(?i)(saved successfully|has been (saved|created|updated)|successfully (saved|created|updated|added)"
-    r"|(save|add|update) (ho gaya|ho gayi|kar diya)|सेव हो गया|सेव कर दिया)"
+    r"(?i)(saved successfully|has been (successfully )?(saved|created|updated|added|deleted)"
+    r"|successfully (saved|created|updated|added|deleted)"
+    # "you have updated the vendor" claims it; "once you have added it" is an instruction
+    r"|(?<!once )(?<!after )(?<!when )(?<!if )\b(you|i|we)( have|'ve) (successfully )?"
+    r"(saved|created|updated|added|deleted)\b"
+    r"|(save|add|update|delete) (ho gaya|ho gayi|kar diya)|सेव हो गया|सेव कर दिया)"
+)
+# a weak model sometimes writes a function's name instead of calling it
+_TOOL_CALL_AS_TEXT = re.compile(r'\{\s*"name"\s*:\s*"[A-Za-z_]+"\s*,\s*"(parameters|arguments)"')
+
+
+def writes_a_tool_call(text: str) -> bool:
+    """True when the model typed a function call into its answer instead of making the call."""
+    return bool(_TOOL_CALL_AS_TEXT.search(text) or _TOOL_NAME.search(text))
+_TOOL_NAME = re.compile(
+    r"\b(request_save|set_fields|resume_draft|cancel_task|run_report|mark_not_integrated|search_help"
+    r"|(new|change|search)_(vendor|rack|manufacturer)|list_(vendors|racks|manufacturers)|draft_[a-z_]+)\b"
 )
 
 
@@ -82,8 +97,27 @@ def check_reply(text: str, evidence: list[str]) -> str:
     """Returns the problem with a reply, or an empty string when it is safe to show."""
     if _SAVED.search(text):
         return "claims_save"  # the assistant never saves, so it can never report success
+    if _TOOL_NAME.search(text) or _TOOL_CALL_AS_TEXT.search(text):
+        return "tool_name"
     known = numbers(" ".join(evidence))
     for number in numbers(text):
         if len(number) >= 3 and not any(number in k for k in known):
             return "unknown_number"
     return ""
+
+
+def leaked_report_dataset(text: str) -> str:
+    """The dataset a model named when it wrote a run_report call as text; "" for anything else.
+
+    Only the dataset is taken: the other arguments were made up by the model and are dropped.
+    """
+    match = re.search(r'"name"\s*:\s*"run_report"\s*,\s*"(?:parameters|arguments)"\s*:\s*\{[^{}]*?"dataset"\s*:\s*"([A-Za-z]+)"', text)
+    return match.group(1) if match else ""
+
+
+_FILLED = re.compile(r"(?i)\bbhar (diya|di|gaya|gayi)\b|\bi (have )?filled\b|\bfilled the\b|भर दिया|भर दी|भर गया")
+
+
+def claims_form_filled(text: str) -> bool:
+    """True when a reply says a form was filled. Only a turn that sent a screen command may say so."""
+    return bool(_FILLED.search(text))

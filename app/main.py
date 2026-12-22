@@ -12,8 +12,8 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, SecretStr
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field, SecretStr, StringConstraints
 
 from app.core import telemetry
 from app.core.security import Identity, InvalidToken, verify_token
@@ -27,6 +27,14 @@ from app.privacy.masking import Masker
 from app.providers.check import test_provider
 from app.providers.models import approved
 from app.providers.store import BadProvider
+from app.speech.sarvam import (
+    MAX_AUDIO_BYTES,
+    MAX_SPEAK_CHARS,
+    InvalidAudio,
+    Sarvam,
+    SpeechError,
+    wav_seconds,
+)
 from app.tools.his_client import build_http
 
 
@@ -57,12 +65,17 @@ class FeedbackBody(BaseModel):
 
 class ProviderBody(BaseModel):
     action: Literal["list", "save", "use", "test", "remove", "limits"]
-    provider: Literal["", "anthropic", "openai", "groq", "gemini", "local"] = ""
+    provider: Literal["", "anthropic", "openai", "groq", "nvidia", "gemini", "local"] = ""
     model: str = Field(default="", max_length=120)
     base_url: str = Field(default="", alias="baseUrl", max_length=200)
     api_key: SecretStr = Field(default=SecretStr(""), alias="apiKey", max_length=400)
     user_daily_tokens: int = Field(default=0, alias="userDailyTokens")
     tenant_daily_tokens: int = Field(default=0, alias="tenantDailyTokens")
+
+
+class SpeakBody(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SPEAK_CHARS)]
+    language: Literal["auto", "en", "hinglish", "hi"] = "auto"
 
 
 class SyncBody(BaseModel):
@@ -85,8 +98,12 @@ def identity(request: Request, authorization: Annotated[str, Header()] = "") -> 
 Who = Annotated[Identity, Depends(identity)]
 
 
-def create_app(settings: Settings | None = None, orchestrator: Orchestrator | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, orchestrator: Orchestrator | None = None, speech: Sarvam | None = None
+) -> FastAPI:
     settings = settings or get_settings()
+    key = settings.sarvam_api_key
+    voice = speech or (Sarvam(settings) if key is not None and key.get_secret_value() else None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -158,6 +175,64 @@ def create_app(settings: Settings | None = None, orchestrator: Orchestrator | No
         return StreamingResponse(
             events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    def voice_error(status: int, code: str) -> JSONResponse:
+        return JSONResponse({"code": code}, status_code=status, headers={"Cache-Control": "no-store"})
+
+    async def voice_audit(request: Request, who: Identity, detail: dict[str, object]) -> None:
+        # counts only: never the audio, the words or the identifiers
+        engine: Orchestrator = request.app.state.orchestrator
+        await engine.audit.write(
+            correlation_id=uuid.uuid4().hex,
+            hosp_id=who.hosp_id,
+            user_id=who.user_id,
+            event="voice",
+            detail=json.dumps(detail | {"engine": "sarvam"}),
+        )
+
+    @app.get("/v1/speech")
+    async def speech_status(who: Who) -> dict[str, bool]:
+        """What voice can do here, so the browser shows the microphone only when it can work."""
+        on = voice is not None
+        return {"available": on, "hindi": on, "speak": on}
+
+    @app.post("/v1/transcribe", response_model=None)
+    async def transcribe(
+        who: Who, request: Request, language: Literal["auto", "hi", "en"] = "auto"
+    ) -> JSONResponse | dict[str, str]:
+        """One spoken turn (16 kHz mono 16-bit WAV, up to 15 s) to text."""
+        if voice is None:
+            return voice_error(503, "SPEECH_UNAVAILABLE")
+        audio = bytearray()
+        async for part in request.stream():
+            audio += part
+            if len(audio) > MAX_AUDIO_BYTES:
+                return voice_error(413, "REQUEST_TOO_LARGE")
+        try:
+            seconds = wav_seconds(bytes(audio))
+        except InvalidAudio as bad:
+            return voice_error(bad.status, bad.code)
+        try:
+            text, spoken = await voice.transcribe(bytes(audio), language)
+        except SpeechError as failed:
+            return voice_error(503, failed.code)
+        await voice_audit(request, who, {"op": "transcribe", "seconds": round(seconds, 1), "language": spoken})
+        return {"text": text, "language": spoken}
+
+    @app.post("/v1/speak", response_model=None)
+    async def speak(body: SpeakBody, who: Who, request: Request) -> Response | JSONResponse:
+        """A reply as speech. Text that holds patient identifiers is refused: the browser reads it with its own voice."""
+        if voice is None:
+            return voice_error(503, "SPEECH_UNAVAILABLE")
+        if Masker({}, True).mask(body.text) != body.text:
+            return voice_error(409, "HAS_IDENTIFIERS")
+        hindi = body.language in ("hi", "hinglish") or any("\u0900" <= c <= "\u097f" for c in body.text)
+        try:
+            clip = await voice.speak(body.text, "hi-IN" if hindi else "en-IN")
+        except SpeechError as failed:
+            return voice_error(503, failed.code)
+        await voice_audit(request, who, {"op": "speak", "chars": len(body.text)})
+        return Response(clip, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/draft-sync")
     async def draft_sync(body: SyncBody, who: Who, request: Request) -> dict[str, object]:

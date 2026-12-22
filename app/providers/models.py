@@ -93,8 +93,12 @@ def build_model(
     return models[0] if len(models) == 1 else FallbackModel(models[0], *models[1:])
 
 
+# a modest computer, or a shared trial service running reasoning models
+SLOW = ("local", "nvidia")
+
+
 def seconds_to_answer(settings: Settings, chosen: Chosen | None) -> float:
-    if chosen and chosen.provider == "local":
+    if chosen and chosen.provider in SLOW:
         return settings.local_timeout_seconds
     return settings.request_timeout_seconds
 
@@ -102,7 +106,8 @@ def seconds_to_answer(settings: Settings, chosen: Chosen | None) -> float:
 def model_settings(settings: Settings, chosen: Chosen | None = None) -> ModelSettings:
     # provider-prefixed keys are ignored by the other providers
     return ModelSettings(  # type: ignore[typeddict-unknown-key]
-        max_tokens=1500,
+        # these models may think before they answer, and that counts as output
+        max_tokens=4000 if chosen and chosen.provider in SLOW else 1500,
         timeout=seconds_to_answer(settings, chosen),
         anthropic_cache_instructions=True,
         anthropic_cache_tool_definitions=True,

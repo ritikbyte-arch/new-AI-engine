@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.agents.data_agent import NO_PERMISSION
+from app.agents.data_agent import NO_PERMISSION, language, not_filled
 from app.orchestration.state import Receipt
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
@@ -60,6 +60,16 @@ def _number(value: float) -> float | int:
     return int(value) if value == int(value) else value
 
 
+_GENERIC_GOODS = frozenset(
+    ["maal", "samaan", "saaman", "saman", "goods", "items", "item", "stock", "dawai", "dawa", "dawaiyan", "medicine", "medicines", "naya", "maal", "new", "goods", "material"]
+)
+_NAME_THE_ITEM = {
+    "en": "tell me the supplier, the item name and the quantity that arrived.",
+    "hinglish": "supplier ka naam, item ka naam aur kitni quantity aayi, ye bataiye.",
+    "hi": "सप्लायर का नाम, आइटम का नाम और आई हुई मात्रा बताइए।",
+}
+
+
 async def draft_stock_receiving(
     ctx: RunContext[Turn],
     items: list[ReceivedItem],
@@ -80,6 +90,8 @@ async def draft_stock_receiving(
     turn = ctx.deps
     if not turn.can("stockReceiving.create"):
         return turn.note(NO_PERMISSION)
+    if all(i.name.strip().lower() in _GENERIC_GOODS for i in items):  # "naya maal aaya hai": no item was named
+        return not_filled(turn, [_NAME_THE_ITEM[language(turn, turn.message)]])
     said = Said(turn.said)
     try:
         draft = await turn.his.receipt(
@@ -91,7 +103,7 @@ async def draft_stock_receiving(
     except HisRejected as error:
         return turn.note(str(error))
     if draft["problems"] or not draft["lines"]:
-        return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(draft["problems"]))
+        return not_filled(turn, draft["problems"])
 
     lines: list[dict[str, Any]] = []
     rows: list[list[str]] = []

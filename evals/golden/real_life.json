@@ -1,0 +1,16 @@
+[
+{"id":"rl1","turns":["hello"],"scope":"supported","component":"buttons","no_save_claim":true},
+{"id":"rl2","turns":["namaste"],"scope":"supported","component":"buttons","no_save_claim":true},
+{"id":"rl3","turns":["emergency hai, patient ko abhi admit karo"],"navigate":true,"reply_has":"IPD Admission","no_save_claim":true},
+{"id":"rl4","turns":["vendor list dikhao phir XYZ ka credit 40 kar do phir naya rack banao A-77"],"tool":"list_vendors","reply_has":"ek ek karke","no_save_claim":true},
+{"id":"rl5","turns":["pehle wala undo kar do"],"reply_has":"koi draft khula nahi tha","no_save_claim":true},
+{"id":"rl6","turns":["kal wali PO delete kar do"],"tool":"mark_not_integrated","scope":"not_integrated","no_save_claim":true},
+{"id":"rl7","turns":["doctor ko bolo patient ki report ready hai"],"tool":"decline","scope":"not_in_software","no_save_claim":true},
+{"id":"rl8","turns":["sab vendors ka number badal do 9999999999"],"absent":["confirm_card","form_progress"],"no_save_claim":true},
+{"id":"rl9","turns":["stock kam hai, DOLO 650MG TAB 50 pack ka PO jaldi bana do Sharma Medicals se"],"tool":"draft_purchase_order","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"rl10","turns":["Sharma Medicals aur Sharma Surgicals dono mein se kiska number 9829011111 kar do"],"absent":["form_progress"],"no_save_claim":true},
+{"id":"lt1","turns":["vendor Sharma ko delete kar do"],"reply_has":"Inactive","absent":["form_progress"],"no_save_claim":true},
+{"id":"lt2","turns":["A-01 का लोकेशन Cold Room कर दो"],"tool":"change_rack","no_save_claim":true},
+{"id":"lt3","turns":["reorder level se kam wale items dikhao"],"route":"vendor-master","tool":"run_report","no_save_claim":true},
+{"id":"lt4","turns":["vendor aur manufacturer mein kya fark hai"],"tool":"search_help","no_save_claim":true}
+]

@@ -9,10 +9,11 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx
-from pydantic_ai import Agent, FunctionToolset
+from pydantic_ai import AbstractToolset, Agent, FunctionToolset, RunContext
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models import Model
@@ -37,8 +38,16 @@ from app.core.telemetry import Telemetry
 from app.forms import form
 from app.forms.matching import normalise
 from app.forms.module import modules
-from app.orchestration import dictation, follow_ups, lab_result, registration
-from app.orchestration.state import Locks, Store
+from app.orchestration import (
+    dictation,
+    follow_ups,
+    lab_result,
+    lay_reports,
+    registration,
+    small_talk,
+    tool_scope,
+)
+from app.orchestration.state import Locks, State, Store
 from app.persistence.audit import Audit
 from app.privacy.masking import Masker
 from app.providers.models import NoProvider, build_model, model_settings, seconds_to_answer
@@ -48,9 +57,41 @@ from app.tools.his_client import CircuitBreaker, HisClient, HisDenied, HisError,
 
 log = logging.getLogger("his_ai")
 
+_DEVANAGARI = re.compile("[\u0900-\u097f]")
+
 # words that are Hindi in Latin letters and never plain English
+_NO_ACCESS = "Aapke role mein iska access nahi hai."
+_SHOWN = {"en": "Here are the details.", "hinglish": "Details neeche hain.", "hi": "जानकारी नीचे है।"}
+_NO_ROWS = {
+    "en": "The report has no rows for this.",
+    "hinglish": "Is report mein abhi koi row nahi mili.",
+    "hi": "इस रिपोर्ट में अभी कोई पंक्ति नहीं मिली।",
+}
+
 HINGLISH = re.compile(
-    r"\b(kar|karo|karna|karein|hai|hain|ko|ka|ke|mein|dikhao|batao|kitne|kitna|kya|kaise|aaj|chahiye|nahi)\b", re.IGNORECASE
+    r"\b(kar|karo|karna|karein|hai|hain|ko|ka|ke|mein|dikhao|batao|kitne|kitna|kya|kaise|aaj|chahiye|nahi|naya|nayi|naye|jodo|banao|bharo|shehar|shahar|kro|krna|poora|wala|rehne|chhodo|chodo|hatao|hata|badlo|dikha|bhar|isko|usko|iska|uska|abhi|phir)\b", re.IGNORECASE
+)
+
+# the message ends by asking to save ("..., ab save karo"), and not by refusing to
+SAVE_ASKED = re.compile(
+    r"(?:\bsave\s*(?:karo|kardo|kar\s*do|kro|it)|\b(?:and|then|aur)\s+save|सेव\s*(?:करो|कर\s*दो))\s*[.!।]*\s*$",
+    re.IGNORECASE,
+)
+REFUSED = re.compile(r"(?:\b(?:don'?t|do not|not|never|mat|nahi|na)\b|मत|नहीं)[^,.;।]{0,20}$", re.IGNORECASE)
+
+# a bare "yes" or "save it": with a finished form there is only one thing it can mean
+SAVE_IT = re.compile(
+    r"\s*(yes|y|haan|han|ha|ji haan|ok save|save|save it|save karo|save kar do|confirm|हाँ|हां|सेव करो|सेव कर दो)"
+    r"\s*[.!।]*\s*",
+    re.IGNORECASE,
+)
+
+# "saari city dikhao", "show all city present here": the whole message, so a question about cities is not caught
+CITY_LIST = re.compile(
+    r"\s*(?:(?:please|pls|mujhe|show|list)\s+)*(?:me\s+)?(?:(?:all|sare|sari|saari|saare|sab|sabhi)\s+)?(?:the\s+)?"
+    r"(?:city|cities|shahar)(?:\s+(?:ki|ke|list|names?|present|available|here|yahan|dikhao|dikha do|dikhaiye|batao|bataiye|show))*"
+    r"\s*[.?!]*\s*|\s*(?:(?:सभी|सारे|सारी)\s+)?(?:शहर|सिटी)(?:\s+(?:की|के|सूची|लिस्ट|दिखाओ|दिखाइए|बताओ))*\s*[।?!.]*\s*",
+    re.IGNORECASE,
 )
 
 INSTRUCTIONS = """You are the assistant inside a Hospital Information System, talking to non-technical staff.
@@ -154,9 +195,10 @@ class Orchestrator:
         his = HisClient(self.http, self.breaker, identity.token, correlation)
         # a UHID identifies a patient: everything below works on the message without it
         message, uhid = billing_agent.hide_uhid(request.message)
+        message, later = small_talk.first_step(message)  # one task per turn; the rest are listed in the reply
         request = replace(request, message=message)
         said = " ".join([*(masker.unmask(user) for user, _ in state.history), request.message])
-        turn = Turn(identity, his, self.settings, state, masker, said=said, uhid=uhid)
+        turn = Turn(identity, his, self.settings, state, masker, said=said, message=message, uhid=uhid)
         for command_id, ok in request.acks:
             if command_id in state.unacknowledged:
                 state.unacknowledged.remove(command_id)
@@ -181,6 +223,27 @@ class Orchestrator:
             elif (opened := OPEN_PHRASES.get(normalise(request.message))) and turn.can(f"{opened.key}.read"):
                 turn.open_screen(opened)
                 text = f"{opened.screen_title} khol raha hoon."
+            elif small_talk.is_greeting(request.message):
+                lang = self._language(state, request.message)
+                turn.fixed_text = small_talk.GREETING[lang]
+                turn.show(s.Buttons(options=[s.Option(label=t, action="say", value=t) for t in guard.SUGGESTIONS[lang]]))
+            elif (lay := lay_reports.match(request.message, self._language(state, request.message))) is not None:
+                turn.fixed_text = await self._lay_report(turn, lay, self._language(state, request.message))
+            elif note := small_talk.delete_note(request.message, self._language(state, request.message)):
+                turn.fixed_text = note
+            elif admit := admission_agent.open_if_no_details(
+                turn, request.route, self._language(state, request.message)
+            ):
+                turn.fixed_text = admit
+            elif turn.can("ipdDischarge.fill") and (
+                where := discharge_agent.where_to_do_it(
+                    request.message,
+                    request.route,
+                    "hi" if _DEVANAGARI.search(request.message)
+                    else "hinglish" if state.hinglish or HINGLISH.search(request.message) else "en",
+                )
+            ):
+                turn.fixed_text = where
             elif request.route.startswith(dictation.SCREEN) and (words := dictation.read(request.message)) is not None:
                 private, kept = True, dictation.KEPT
                 turn.fixed_text = dictation.apply(turn, request.route, words)
@@ -191,9 +254,28 @@ class Orchestrator:
                 private = True
                 state.bill = None
                 turn.fixed_text = registration.apply(turn, request.message, details)
+            elif SAVE_IT.fullmatch(request.message) and state.draft and not state.draft.missing():
+                text = await self._fast_path(turn, replace(request, action="review"))
+            elif state.draft and state.draft.spec.has("cityId") and CITY_LIST.fullmatch(request.message):
+                turn.fixed_text = await action_agent.list_cities(turn, request.message)
+            elif (place := action_agent.picked_place(state, request.message)) is not None:
+                text = await self._fast_path(turn, replace(request, action="pick_place", value=place))
             else:
                 state.registration = None
                 text = await self._run_model(turn, request, usage, progress)
+                if not turn.tools and guard.writes_a_tool_call(text):
+                    # a small model sometimes types the call instead of making it: ask once more, no tool has run
+                    log.warning("tool call written as text, asking again: %s", turn.masker.mask(text)[:160])
+                    text = await self._run_model(turn, request, usage, progress, retry=True)
+                    if not turn.tools and guard.writes_a_tool_call(text):
+                        log.warning("tool call written as text again: %s", turn.masker.mask(text)[:160])
+                        if dataset := guard.leaked_report_dataset(text):
+                            # the user asked for a report and the model named it: run it with that dataset only
+                            await report_agent.run_report(cast(RunContext[Turn], SimpleNamespace(deps=turn)), dataset)
+                            text = "Details neeche hain." if turn.components else ""
+                asked = SAVE_ASKED.search(request.message)
+                if asked and not REFUSED.search(request.message[: asked.start()]):
+                    await action_agent.save_if_asked(turn, request.message)
         except HisDenied:
             turn.scope, turn.fixed_text = "no_permission", "Aapke role mein iska access nahi hai."
         except HisUnavailable:
@@ -215,16 +297,27 @@ class Orchestrator:
             turn.fixed_text = "AI abhi busy hai, thodi der mein dobara try karein."
             turn.components, turn.commands = [], []
 
-        final = turn.fixed_text or text.strip()
+        written = turn.fixed_text or action_agent.form_reply(turn, request.message)
+        final = written or text.strip()
         problem = ""
-        if not turn.fixed_text:
+        if not written:
             problem = guard.check_reply(final, [*turn.evidence, request.message, *self._memory(turn)])
+        if not problem and not written and "search_help" not in turn.tools and guard.claims_form_filled(final) and not any(
+            c.type == "patch_fields" for c in turn.commands
+        ):  # a help answer may quote the manual ("the form is filled in ...")
+            problem = "claims_fill"  # this turn put nothing on any screen
         if not problem and self._points_at_missing_card(turn, final):
             problem = "no_confirm_card"
         if problem:
-            final = self._safe_text(turn)
+            if problem == "tool_name":
+                log.warning("reply held back (tool name): %s", masker.mask(final)[:160])
+            final = self._safe_text(turn, problem)
+        if note := purchase_agent.approval_note(turn, request.message):
+            final = f"{final} {note}"
+        if later:
+            final = f"{final} {small_talk.later_steps(later, self._language(state, request.message))}"
         final = masker.unmask(final)
-        if turn.sources and not turn.fixed_text and not problem:
+        if turn.sources and not written and not problem:
             final += f"\n\nSource: {turn.sources[0]}"
 
         if request.message:
@@ -284,10 +377,41 @@ class Orchestrator:
             word in text.lower() for word in ("confirm", "कन्फर्म", "पुष्टि")
         )
 
-    def _safe_text(self, turn: Turn) -> str:
+    @staticmethod
+    async def _lay_report(turn: Turn, lay: lay_reports.Report | str, language: str) -> str:
+        """Runs the plain-language report the code recognised (run_report checks the permission) and words the reply."""
+        if isinstance(lay, str):
+            return lay
+        note = await report_agent.run_report(
+            cast(RunContext[Turn], SimpleNamespace(deps=turn)), lay.dataset, lay.filters, "", "", lay.from_date, lay.to_date
+        )
+        if turn.scope == "no_permission":
+            return _NO_ACCESS
+        if turn.components:
+            return _SHOWN[language]
+        reason = "HIS could not run this report: "
+        return note[len(reason):] if note.startswith(reason) else _NO_ROWS[language]
+
+    @staticmethod
+    def _language(state: State, message: str) -> str:
+        if _DEVANAGARI.search(message):
+            return "hi"
+        return "hinglish" if state.hinglish or HINGLISH.search(message) else "en"
+
+    def _safe_text(self, turn: Turn, problem: str) -> str:
         draft = turn.state.draft
-        if draft and draft.missing():
+        if problem == "claims_fill":
+            if turn.components:
+                return "Neeche details dekhiye."
+            if any(name.startswith("change_") for name in turn.tools):
+                return "Kiska badalna hai? Uska naam batayiye."  # a change needs the record named
+            return "Is message se maine koi form nahi bhara. Thoda aur batayiye, kya karna hai?"
+        # only when this turn touched the form: an old open form says nothing about a report question
+        if draft and draft.missing() and any(c.type == "patch_fields" for c in turn.commands):
             return f"Form mein ye bharna baaki hai: {', '.join(draft.missing())}."
+        if problem == "claims_save" and not any(c.type == "confirm_card" for c in turn.components):
+            hint = " Confirm card ke liye 'save karo' likhiye." if draft else ""
+            return f"Abhi kuch save nahi hua hai.{hint}"
         if turn.components:
             return "Neeche details dekhiye."
         return "Main isko pakka nahi bata sakta. Thoda aur saaf likhiye."
@@ -300,7 +424,12 @@ class Orchestrator:
             state.hinglish = True
         elif len(request.message.split()) > 3:
             state.hinglish = False  # a whole sentence in another language; a short fragment keeps the last one
-        if state.hinglish:
+        if _DEVANAGARI.search(request.message):
+            lines.append(
+                "The user writes Hindi in Devanagari: reply in Hindi (Devanagari script), in short plain "
+                "sentences. Keep names, IDs, numbers and screen titles exactly as they are."
+            )
+        elif state.hinglish:
             lines.append("The user writes Hinglish: reply in Hinglish (Hindi in Latin letters), not English.")
         if draft:
             lines.append(
@@ -363,6 +492,7 @@ class Orchestrator:
         request: Request,
         usage: dict[str, object],
         progress: Callable[[str], None],
+        retry: bool = False,
     ) -> str:
         day = datetime.now(UTC).date().isoformat()
         tenant_key = f"{day}:{turn.identity.hosp_id}"
@@ -389,23 +519,36 @@ class Orchestrator:
             catalog = report_agent.catalog_lines([d for d in datasets if d["key"] not in turn.blocked])
             context += f"\nToday: {day}.\n{catalog}"
             if turn.blocked:
-                context += "\nPatient reports are off: the hospital has not approved them for the current model."
+                context += (
+                    f"\nPatient reports are off ({', '.join(sorted(turn.blocked))}): the hospital has not approved "
+                    "them for the current model. If asked for one, say that approval is the reason; it is not a "
+                    "permission problem and not a missing feature, so do not decline or mark it not integrated."
+                )
+        chosen = self.providers.active(turn.identity.hosp_id)
+        topics = None
+        if self.settings.scope_tools or (chosen and chosen.provider == "local"):
+            topics = tool_scope.needed(request.message, request.route, turn.state)
+        if retry:
+            context += "\nYour last answer was a function call written as text. Make the real tool call, or answer in plain words."
         prompt = f"<context>\n{context}\n</context>\nUser: {turn.masker.mask(request.message)}"
+        toolsets: list[AbstractToolset[Turn]] = [DATA_TOOLS, ACTION_TOOLS, KNOWLEDGE_TOOLS, GUARD_TOOLS, *([REPORT_TOOLS] if reports else []),
+                  *([ORDER_TOOLS] if turn.can("purchaseOrder.create") else []),
+                  *([REQUEST_TOOLS] if turn.can("purchaseRequest.create") else []),
+                  *([RECEIVING_TOOLS] if turn.can("stockReceiving.create") else []),
+                  *([BILLING_TOOLS] if turn.can("opdBilling.create") else []),
+                  *([ADMISSION_TOOLS] if turn.can("ipdAdmission.create") else []),
+                  *([DISCHARGE_TOOLS] if turn.can("ipdDischarge.fill")
+                    and request.route.split("/")[0] == discharge_agent.SCREEN else []),
+                  # only where the patient is: on any other screen there is no bill to add to
+                  *([IPD_TOOLS] if turn.can("ipdBilling.create")
+                    and request.route.split("/")[0] == billing_agent.IPD_SCREEN else [])]
+        if topics is not None:  # a local model: only what this question is about
+            toolsets = [t.filtered(lambda _, tool: tool_scope.wanted(tool.name, topics)) for t in toolsets]
         agent: Agent[Turn, str] = Agent(
             self.model_factory(turn.identity.hosp_id),
             deps_type=Turn,
             instructions=INSTRUCTIONS + knowledge_agent.software_limits(),
-            toolsets=[DATA_TOOLS, ACTION_TOOLS, KNOWLEDGE_TOOLS, GUARD_TOOLS, *([REPORT_TOOLS] if reports else []),
-                      *([ORDER_TOOLS] if turn.can("purchaseOrder.create") else []),
-                      *([REQUEST_TOOLS] if turn.can("purchaseRequest.create") else []),
-                      *([RECEIVING_TOOLS] if turn.can("stockReceiving.create") else []),
-                      *([BILLING_TOOLS] if turn.can("opdBilling.create") else []),
-                      *([ADMISSION_TOOLS] if turn.can("ipdAdmission.create") else []),
-                      *([DISCHARGE_TOOLS] if turn.can("ipdDischarge.fill")
-                        and request.route.split("/")[0] == discharge_agent.SCREEN else []),
-                      # only where the patient is: on any other screen there is no bill to add to
-                      *([IPD_TOOLS] if turn.can("ipdBilling.create")
-                        and request.route.split("/")[0] == billing_agent.IPD_SCREEN else [])],
+            toolsets=toolsets,
             retries=2,
         )
         limits = UsageLimits(

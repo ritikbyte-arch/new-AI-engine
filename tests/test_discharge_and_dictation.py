@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from app.orchestration.orchestrator import Orchestrator, Request
 from tests.conftest import Script, identity
 from tests.fake_his import FakeHis
@@ -81,3 +83,35 @@ async def test_dictation_is_logged_as_dictation_not_as_registration(engine: Orch
     (turn,) = (await engine.audit.overview(who.hosp_id))["recent"]
     assert turn["question"] == "[radiology dictation, not stored]"
     assert "lungs clear" not in str(turn)
+
+
+@pytest.mark.parametrize(
+    "message, words",
+    [
+        ("normal discharge karo", "IPD Billing"),
+        ("iss mareez ka LAMA discharge bhar do", "IPD Billing"),
+        ("इस मरीज़ का LAMA discharge भर दो", "आईपीडी बिलिंग"),
+        ("Please process the normal discharge.", "IPD Billing"),
+    ],
+)
+async def test_discharge_asked_on_another_screen_says_where_to_open_the_patient(
+    engine: Orchestrator, script: Script, message: str, words: str
+) -> None:
+    """Live chat 2026-12-21: it said "not in our software". It is; the patient must be open on the Discharge tab."""
+    reply = await engine.handle(identity(DISCHARGE), Request(message, route="vendor-master"))  # no model step is scripted
+
+    assert words in reply.text and "Discharge" in reply.text
+    assert reply.commands == [] and reply.scope == "supported"
+
+
+async def test_a_how_to_question_about_discharge_still_goes_to_help(engine: Orchestrator, script: Script) -> None:
+    script.steps = [[("search_help", {"question": "discharge kaise karte hain"})], "Help dekhiye."]
+    reply = await engine.handle(identity(DISCHARGE), Request("discharge kaise karte hain", route="vendor-master"))
+    assert "search_help" in reply.meta["tools"]
+
+
+def test_a_word_that_only_contains_discharge_is_not_a_discharge_request() -> None:
+    from app.agents import discharge_agent
+
+    asked = "ABDM v6.5.0 DischargeSummaryRecord: does Composition.status have mustSupport?"
+    assert discharge_agent.where_to_do_it(asked, "dashboard", "en") == ""

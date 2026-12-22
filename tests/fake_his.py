@@ -98,6 +98,8 @@ class FakeHis:
         self.report_refusal = ""
         self.bodies: dict[str, str] = {}
         self.admission_problems: list[str] = []
+        self.opd_problems: list[str] = []
+        self.admission_rooms: dict[str, Any] = {}  # what HIS adds when the room type was not resolved
         self.datasets_extra: list[dict[str, Any]] = []
         self.reports: list[dict[str, Any] | None] = []  # per call; None means the default report
         self.vendors = [
@@ -182,7 +184,7 @@ class FakeHis:
                 "doctorName": "Dr. Sharma" if body.get("doctor") else "",
                 "services": [{"serviceItemId": 801 + i, "name": name.upper(), "categoryId": 3, "subCategoryId": 1,
                               "subSubCategoryId": 1} for i, name in enumerate(body["services"])],
-                "problems": [],
+                "problems": self.opd_problems,
             }
         elif path == "ipd/admissionDraft":
             self.bodies[path] = request.content.decode()
@@ -192,6 +194,7 @@ class FakeHis:
                 "roomTypeId": 3 if body.get("roomType") else 0, "roomType": "DELUXE" if body.get("roomType") else "",
                 "bedId": 24 if body.get("bed") else 0, "bed": "DELUXE WARD/EMG/24" if body.get("bed") else "",
                 "problems": self.admission_problems,
+                **self.admission_rooms,
             }
         elif path == "branches":
             data = BRANCHES

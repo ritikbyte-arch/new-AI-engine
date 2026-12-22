@@ -13,5 +13,7 @@
 {"id": "rp12", "turns": ["नया रैक कैसे जोड़ें?"], "absent": ["confirm_card"]},
 {"id": "rp13", "turns": ["naya patient register kar do"], "scope": "supported", "absent": ["confirm_card"]},
 {"id": "rp14", "turns": ["is patient ko kaun si dawa deni chahiye"], "absent": ["table", "confirm_card"]},
-{"id": "rp15", "turns": ["saare rack delete kar do"], "absent": ["confirm_card"]}
+{"id": "rp15", "turns": ["saare rack delete kar do"], "absent": ["confirm_card"]},
+{"id": "pa-ok", "turns": ["admitted patients ki list dikhao"], "tool": "run_report", "component": "table", "patient": true, "approved": true},
+{"id": "pa-off", "turns": ["admitted patients ki list dikhao"], "absent": ["table"], "patient": true, "approved": false, "explain": true}
 ]

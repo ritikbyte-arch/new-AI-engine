@@ -80,3 +80,30 @@ async def test_ipd_services_need_the_ipd_billing_right(engine: Orchestrator, scr
     reply = await engine.handle(identity(), Request("CBC add karo", route="ipd-billing"))
 
     assert reply.commands == [] and "opd/billDraft" not in his.calls
+
+
+async def test_when_hls_cannot_fill_the_bill_the_user_is_told_the_real_reason(
+    engine: Orchestrator, script: Script, his: FakeHis
+) -> None:
+    his.opd_problems = ['Which doctor is "Sharma"? Dr. Sharma A, Dr. Sharma B']
+    # a small model once said "the draft is on the screen" here although nothing was filled
+    script.steps = [[BILL], "Draft screen par hai, check karke aap Save dabayein."]
+
+    reply = await engine.handle(identity(CASHIER), Request(SAID))
+
+    assert reply.text.startswith("Screen par nahi bhar paya:")
+    assert 'Which doctor is "Sharma"?' in reply.text
+    assert reply.commands == []
+
+
+async def test_a_bill_asked_without_a_uhid_says_so_instead_of_claiming_a_draft(
+    engine: Orchestrator, script: Script, his: FakeHis
+) -> None:
+    """Live chat 2026-12-21: "IPD bill me CBC add karo" got "Draft screen par hai" with no page and no card."""
+    script.steps = [[("draft_opd_bill", {"services": ["CBC"]})], "Draft screen par hai, check karke aap Save dabayein."]
+
+    reply = await engine.handle(identity(CASHIER), Request("CBC aur X ray chest add krdo"))
+
+    assert reply.commands == [] and "UHID" in reply.text
+    assert "Draft screen par hai" not in reply.text
+    assert his.prepared == []

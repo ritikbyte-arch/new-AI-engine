@@ -21,9 +21,13 @@ class Turn:
     state: State
     masker: Masker
     said: str = ""  # everything the user wrote, to check values a model passes on
+    message: str = ""  # this turn's words only
     uhid: str = ""  # read from the message by code; the model never sees it
     scope: s.Scope = "supported"
     fixed_text: str = ""  # code-written reply that replaces the model's text
+    form_problems: list[str] | None = None  # set when a form was filled: what could not go in
+    changing: str = ""  # the record a change_* call opened this turn: one per message
+    form_blocked: bool = False  # something the user gave did not go in: do not offer to save yet
     components: list[s.Component] = field(default_factory=list)
     commands: list[s.Command] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)  # everything a number in the reply may come from

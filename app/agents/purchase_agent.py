@@ -1,6 +1,7 @@
 """Purchase orders and requests: HIS matches the names, the screen is filled, the user saves there."""
 
 import json
+import re
 import uuid
 from typing import Literal
 
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.agents.data_agent import NO_PERMISSION
+from app.agents.data_agent import NO_PERMISSION, language, not_filled
 from app.orchestration.state import Order, Requisition
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
@@ -52,7 +53,7 @@ async def draft_purchase_order(
     except HisRejected as error:
         return turn.note(str(error))
     if order["problems"] or not order["lines"]:
-        return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(order["problems"]))
+        return not_filled(turn, order["problems"])
 
     lines = order["lines"]
     previous = turn.state.order
@@ -120,7 +121,7 @@ async def draft_purchase_request(
     except HisRejected as error:
         return turn.note(str(error))
     if draft["problems"] or not draft["lines"]:
-        return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(draft["problems"]))
+        return not_filled(turn, draft["problems"])
 
     lines = draft["lines"]
     previous = turn.state.requisition
@@ -156,3 +157,27 @@ async def draft_purchase_request(
         f"The request is on the Purchase Request screen, NOT saved. {listed}. To: {to}. "
         "Tell the user to check it and press Save there."
     )
+
+
+# "... aur approve bhi kar do": there is no approving tool, and a small model drafts and stays silent about it
+_APPROVE = re.compile(r"\bapprove\b|अप्रूव", re.IGNORECASE)
+_NOT_BEFORE = re.compile(r"(?:\b(?:don'?t|do not|not|never|mat|nahi|na)\b|मत|नहीं)[^,.;।]{0,20}$", re.IGNORECASE)
+_NOT_AFTER = re.compile(r"^\s*(?:(?:mat|nahi|na)\b|मत|नहीं)", re.IGNORECASE)
+_NO_APPROVAL = {
+    "en": "I can't approve it: after saving, the approving authority approves it in HIS.",
+    "hinglish": "Approve main nahi kar sakta: save hone ke baad approval authority HIS mein approve karegi.",
+    "hi": "Approve मैं नहीं कर सकता: सेव होने के बाद approval authority HIS में approve करेगी।",
+}
+
+
+def approval_note(turn: Turn, message: str) -> str:
+    """Says that approval was not done, when a draft was asked together with it."""
+    asked = _APPROVE.search(message)
+    drafted = {"draft_purchase_order", "draft_purchase_request"} & set(turn.tools)
+    if not (asked and drafted) or "mark_not_integrated" in turn.tools:
+        return ""
+    if _NOT_BEFORE.search(message[: asked.start()]) or _NOT_AFTER.search(message[asked.end() :]):
+        return ""
+    turn.tools.append("mark_not_integrated")
+    turn.scope = "not_integrated"
+    return _NO_APPROVAL[language(turn, message)]

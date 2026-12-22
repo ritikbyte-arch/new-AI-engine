@@ -1,12 +1,13 @@
 """Data agent toolset: read-only lookups on any master module. Every value shown comes from HIS."""
 
+import re
 from collections.abc import Callable
 from typing import Any
 
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.forms.matching import match
+from app.forms.matching import match, normalise
 from app.forms.module import Module, modules
 from app.orchestration.state import RecordRef
 from app.responses import schemas as s
@@ -37,16 +38,34 @@ def record_card(module: Module, record: dict[str, Any]) -> s.RecordCard:
 
 def summary(module: Module, record: dict[str, Any]) -> str:
     card = record_card(module, record)
-    body = "; ".join(f"{r.label}: {r.value}" for r in card.rows)
+    body = "; ".join(
+        [*(f"{r.label}: {r.value}" for r in card.rows), *(f"{e}: not recorded" for e in empty_fields(module, record))]
+    )
     return (
         f"{module.noun.title()} '{card.title}' (ref {record[module.id_field]}), "
         f"Status: {card.status}; {body}"
     )
 
 
+# "iska number badlo": the model sometimes sends the pointing word itself as the record's name
+_POINTING = frozenset(
+    [
+        "iska", "iski", "iske", "isko", "uska", "uski", "uske", "usko", "is", "us", "ye", "yeh", "wahi", "this", "that", "it",
+        "its", "same", "the", "इसका", "इसकी", "इसके", "इसको",
+        "उसका", "उसकी", "उसके", "उसको", "इस", "उस", "वही",
+    ]
+)
+
+
+def is_pointing(value: str, module: Module) -> bool:
+    words = [w.strip(".,!") for w in value.lower().split()]
+    return any(w in _POINTING for w in words) and all(w in _POINTING or w in (module.noun, "वेंडर") for w in words)
+
+
 async def find(turn: Turn, module: Module, name_or_ref: str) -> list[dict[str, Any]]:
     records = await turn.his.records(module.key)
     wanted = turn.masker.unmask(name_or_ref).strip()
+    wanted = "" if is_pointing(wanted, module) else wanted
     selected = turn.state.selected
     refs = [*turn.state.last_shown, *([selected] if selected else [])]
     known = {r.record_id for r in refs if r.module == module.key}
@@ -82,6 +101,42 @@ def offer(turn: Turn, module: Module, found: list[dict[str, Any]], action: str) 
     )
 
 
+_DEVANAGARI = re.compile("[\u0900-\u097f]")
+
+
+def language(turn: Turn, message: str) -> str:
+    """The language a code-written reply should use."""
+    return "hi" if _DEVANAGARI.search(message) else "hinglish" if turn.state.hinglish else "en"
+
+
+_NOT_FILLED = {
+    "en": "I could not fill the screen: {why}",
+    "hinglish": "Screen par nahi bhar paya: {why}",
+    "hi": "स्क्रीन पर नहीं भर पाया: {why}",
+}
+
+
+def not_filled(turn: Turn, problems: list[str]) -> str:
+    """A draft tool put nothing on the screen. HIS's own reason is shown as written, because a small model
+    once answered "the draft is on the screen" here. Returns the note the model gets."""
+    if problems:
+        turn.fixed_text = _NOT_FILLED[language(turn, turn.message)].format(why=" | ".join(problems))
+    return turn.note("Nothing was put on the screen. Ask the user: " + " | ".join(problems))
+
+
+_EMPTY_FIELD = {
+    "en": "{name}: no {labels} is recorded in HIS.",
+    "hinglish": "{name} ka {labels} darj nahi hai.",
+    "hi": "{name} का {labels} दर्ज नहीं है।",
+}
+
+
+def empty_fields(module: Module, record: dict[str, Any]) -> list[str]:
+    """Details the card leaves out because the record has none."""
+    shown = {row.label for row in record_card(module, record).rows}
+    return [label for label, _ in module.card if label not in shown]
+
+
 async def search(turn: Turn, module: Module, name: str) -> str:
     if not turn.can(f"{module.key}.read"):
         turn.scope = "no_permission"
@@ -104,6 +159,13 @@ async def search(turn: Turn, module: Module, name: str) -> str:
     ref = ref_of(module, record)
     turn.state.selected, turn.state.last_shown = ref, [ref]
     turn.show(record_card(module, record))
+    # asked for a detail the record does not have: a small model fills the gap with any number it saw
+    said = f" {normalise(turn.message)} "
+    asked = [label for label in empty_fields(module, record) if f" {normalise(label)} " in said]
+    if asked:
+        turn.fixed_text = _EMPTY_FIELD[language(turn, turn.message)].format(
+            name=record[module.name_field], labels=", ".join(asked)
+        )
     return turn.note("Found, details card is shown. " + summary(module, record))
 
 

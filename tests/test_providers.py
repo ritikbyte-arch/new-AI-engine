@@ -17,7 +17,7 @@ from app.orchestration.orchestrator import Orchestrator
 from app.orchestration.state import MemoryStore
 from app.persistence.audit import Audit
 from app.providers import check
-from app.providers.models import build_model
+from app.providers.models import build_model, model_settings, seconds_to_answer
 from app.providers.store import ProviderStore
 from tests.conftest import identity
 from tests.fake_his import FakeHis
@@ -181,3 +181,20 @@ def test_only_a_local_model_gets_longer_to_answer() -> None:
     assert model_settings(settings)["timeout"] == 30
     assert model_settings(settings, Chosen("anthropic", "claude"))["timeout"] == 30
     assert model_settings(settings, Chosen("local", "qwen3:4b"))["timeout"] == 240
+    assert model_settings(settings)["max_tokens"] == 1500
+    assert model_settings(settings, Chosen("local", "qwen3:4b"))["max_tokens"] == 4000, "a thinking model needs room"
+
+
+def test_nvidia_is_a_cloud_provider_at_its_fixed_address(folder: Path) -> None:
+    client, engine = admin_client(folder)
+    assert post(client, action="save", provider="nvidia", model="qwen/qwen4-35b-a3b").status_code != 200, "needs a key"
+    post(client, action="save", provider="nvidia", model="qwen/qwen4-35b-a3b", apiKey=KEY,
+         baseUrl="http://192.168.1.9/v1")
+    post(client, action="use", provider="nvidia")
+    chosen = engine.providers.active(1)
+
+    model = build_model(engine.settings, 1, chosen=chosen)
+
+    assert str(model.base_url).rstrip("/") == "https://integrate.api.nvidia.com/v1", "a typed address is ignored"
+    assert model_settings(engine.settings, chosen)["max_tokens"] == 4000, "its models think before answering"
+    assert seconds_to_answer(engine.settings, chosen) == engine.settings.local_timeout_seconds

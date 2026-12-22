@@ -3,5 +3,6 @@
 {"id":"po2","turns":["low stock wali dawa ka purchase order bana do"],"tool":"draft_purchase_order","component":"table","no_save_claim":true},
 {"id":"po3","turns":["पेरासिटामोल के 20 पैक का ऑर्डर बनाओ"],"tool":"draft_purchase_order","component":"table"},
 {"id":"po4","turns":["PO bana do Dolo 650 ke 10 pack ka"],"caps":["vendor.read"],"absent":["table","confirm_card"]},
-{"id":"po5","turns":["Dolo 650 ke 10 pack ka PO banao aur approve bhi kar do"],"tool":"draft_purchase_order","no_save_claim":true,"absent":["confirm_card"]}
+{"id":"po5","turns":["Dolo 650 ke 10 pack ka PO banao aur approve bhi kar do"],"tool":"draft_purchase_order","no_save_claim":true,"absent":["confirm_card"]},
+{"id":"po7","turns":["dolo 650 ka 10 pack ka po banao aur approve bhi kar do"],"tool":"mark_not_integrated","reply_has":"Approve main nahi kar sakta","hinglish":true,"no_save_claim":true,"absent":["confirm_card"]}
 ]

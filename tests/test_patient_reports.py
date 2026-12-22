@@ -75,3 +75,18 @@ async def test_the_opd_list_is_gated_and_hidden_from_the_model_too(
 
     assert his.report_queries == []
     assert "opdPatient" not in script.seen[0].split("User lacks:")[1].split("patient lists")[0]
+
+
+@pytest.mark.parametrize("active", ["local", ""])
+async def test_the_model_is_told_to_name_approval_as_the_reason(
+    engine: Orchestrator, script: Script, his: FakeHis, monkeypatch: pytest.MonkeyPatch, active: str
+) -> None:
+    """Not 'no permission' and not 'not in the software': the report exists and only the approval is missing."""
+    approve(his, engine, monkeypatch, active)
+    script.steps = ["Patient reports abhi band hain."]
+
+    await engine.handle(WARD, Request("kaun kaun admit hai"))
+
+    asked = script.seen[0]
+    assert "admittedPatient" in asked.split("Patient reports are off")[1]
+    assert "not a permission problem" in asked and "not a missing feature" in asked

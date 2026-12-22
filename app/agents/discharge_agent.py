@@ -1,5 +1,6 @@
 """Discharge: only the type, date and time. The summary, condition and advice are the doctor's own, on the screen."""
 
+import re
 import uuid
 from datetime import date as Date
 from datetime import datetime, timedelta
@@ -62,3 +63,22 @@ async def draft_discharge(
         "You do not know yet whether the screen accepted it: say you are trying to set it, never that it is done. "
         "The doctor fills the discharge details there and saves."
     )
+
+
+_WHERE = {
+    "en": "Open IPD Billing, open that patient and go to the Discharge Process tab, then tell me the type "
+          "(normal, LAMA, referral...) and I will fill it. You press Save.",
+    "hinglish": "IPD Billing kholkar us patient ko kholiye aur Discharge Process tab par aaiye, phir discharge type "
+                "(normal, LAMA, referral...) bataiye, main bhar dunga. Save aap dabayenge.",
+    "hi": "आईपीडी बिलिंग खोलकर उस मरीज़ को खोलिए और Discharge Process टैब पर आइए, फिर discharge का प्रकार "
+          "(normal, LAMA, referral...) बताइए, मैं भर दूँगा। Save आप दबाएँगे।",
+}
+_DISCHARGE = re.compile(r"\bdischarge(?![a-z])|डिस्चार्ज", re.IGNORECASE)
+ASKING_HOW = re.compile(r"\b(kaise|kese|how|what|kya|steps?)\b|कैसे|क्या", re.IGNORECASE)
+
+
+def where_to_do_it(message: str, route: str, language: str) -> str:
+    """Words for a discharge asked anywhere but the patient's Discharge tab; "" when this is not that."""
+    if route.split("/")[0] == SCREEN or not _DISCHARGE.search(message) or ASKING_HOW.search(message):
+        return ""
+    return _WHERE[language]

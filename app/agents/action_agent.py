@@ -1,17 +1,19 @@
 """Action agent toolset: fills a master draft and asks HIS to prepare a change. It cannot save."""
 
 import inspect
+import re
 from collections.abc import Callable
 from typing import Any, Literal
 
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, create_model, model_validator
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.agents.data_agent import NO_PERMISSION, find, offer, ref_of
+from app.agents.data_agent import NO_PERMISSION, find, language, offer, ref_of
 from app.forms import form
 from app.forms.matching import normalise
 from app.forms.module import LOCATION_KEYS, Module, modules
+from app.orchestration.state import State
 from app.responses import schemas as s
 from app.tools.his_client import HisDenied, HisRejected
 
@@ -21,10 +23,35 @@ Write country, state, district and city in English letters, even if the user wro
 """
 
 
+def _plain(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
+# what the screen calls a field ("Drug Licence No.") -> the argument it goes in ("dlno")
+_BY_LABEL = {_plain(f.label): f.key for m in modules().values() for f in m.fields}
+
+
+class _Fields(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def by_label(cls, data: Any) -> Any:
+        """A small model may name an argument after the label; unknown names are otherwise dropped in silence."""
+        if not isinstance(data, dict):
+            return data
+        renamed = dict(data)
+        for name, value in data.items():
+            key = _BY_LABEL.get(_plain(name))
+            if name not in cls.model_fields and key in cls.model_fields and not renamed.get(key):
+                renamed[key] = value
+        return renamed
+
+
 def _model(name: str, args: list[str]) -> type[BaseModel]:
     # a fixed list in the schema, or the model guesses codes for it ("N", "false")
     types = {a: (Literal["Active", "Inactive"] if a == "isActive" else str) for a in args}
-    model: type[BaseModel] = create_model(name, **{a: (t | None, None) for a, t in types.items()})  # type: ignore[call-overload]
+    model: type[BaseModel] = create_model(
+        name, __base__=_Fields, **{a: (t | None, None) for a, t in types.items()}
+    )  # type: ignore[call-overload]
     model.__doc__ = _RULES
     return model
 
@@ -55,12 +82,28 @@ def draft_from_record(module: Module, record: dict[str, Any]) -> form.Draft:
     return draft
 
 
+_CITY_WORDS = re.compile(r"\b(city|town|village|shehar|shahar|sheher|gaon)\b|शहर|सिटी|गाँव|गांव", re.IGNORECASE)
+
+
+def _city_copied_from_address(turn: Turn, draft: form.Draft, data: dict[str, str]) -> bool:
+    """A small model also sends a new street as the city, and a real city may carry that street's name.
+
+    A city already on the form is only moved when the user speaks of the city.
+    """
+    city, address = normalise(data.get("city", "")), normalise(data.get("address", ""))
+    if not (city and draft.values.get("cityId")) or _CITY_WORDS.search(turn.message):
+        return False
+    return f" {city} " in f" {address} "
+
+
 async def fill(turn: Turn, fields: BaseModel) -> str:
     draft = turn.state.draft
     assert draft is not None
     data = {
         k: turn.masker.unmask(v) for k, v in fields.model_dump(exclude_none=True).items() if str(v).strip()
     }
+    if _city_copied_from_address(turn, draft, data):
+        del data["city"]
     changed, problems = form.set_simple_fields(draft, data)
     if "branches" in data and draft.spec.has("mappingBranch"):
         found = await form.set_branches(draft, data["branches"], turn.his, turn.identity.branch_id)
@@ -73,6 +116,8 @@ async def fill(turn: Turn, fields: BaseModel) -> str:
     changed += location.changed
     if location.problem:
         problems.append(location.problem)
+    turn.form_blocked = turn.form_blocked or bool(problems)
+    turn.form_problems = [*problems, *([location.note] if location.note else [])]
     turn.state.choices = location.choices
     if location.choices:
         options = [
@@ -84,11 +129,125 @@ async def fill(turn: Turn, fields: BaseModel) -> str:
     filled = "; ".join(f"{a}: {b}" for a, b in draft.filled())
     missing = ", ".join(draft.missing())
     result = f"Draft ({draft.mode}) now: {filled}. Missing required: {missing or 'none'}."
+    if location.note:
+        result += f" Note: {location.note}"
     if problems:
         result += f" Problems: {' '.join(problems)}"
     elif not missing:
         result += " All required fields are filled: call request_save if the user wants to save."
     return turn.note(result)
+
+
+_FORM_REPLY = {
+    "en": (
+        "I filled the {noun} form. Nothing is saved yet.",
+        "Still empty: {missing}.",
+        "Pick the place from the list below.",
+        'All required fields are filled. Type "save karo" to review and save.',
+    ),
+    "hinglish": (
+        "{noun} form mein bhar diya hai, abhi save nahi hua.",
+        "Ye bharna baaki hai: {missing}.",
+        "Jagah neeche list se chuniye.",
+        'Sab zaroori fields bhar gaye. Check karke "save karo" likhiye.',
+    ),
+    "hi": (
+        "{noun} फ़ॉर्म में भर दिया है, अभी सेव नहीं हुआ।",
+        "ये भरना बाकी है: {missing}।",
+        "जगह नीचे सूची से चुनिए।",
+        'सभी ज़रूरी फ़ील्ड भर गए। जाँच कर "save karo" लिखिए।',
+    ),
+}
+_CARD_REPLY = {
+    "en": "I filled the {noun} form. Check the Confirm card: nothing is saved until you press Confirm.",
+    "hinglish": "{noun} form bhar diya hai. Confirm card check karein: Confirm dabane par hi save hoga.",
+    "hi": "{noun} फ़ॉर्म भर दिया है। Confirm कार्ड जाँच लें: Confirm दबाने पर ही सेव होगा।",
+}
+
+
+async def save_if_asked(turn: Turn, message: str) -> None:
+    """The user asked to save in the same message and the model only filled the form: ask HIS for the card.
+
+    This prepares; only the user's own Confirm saves.
+    """
+    draft = turn.state.draft
+    if draft is None or draft.missing() or turn.state.choices or turn.form_blocked:
+        return
+    if "request_save" in turn.tools or not any(c.type == "form_progress" for c in turn.components):
+        return
+    notes = turn.form_problems or []
+    turn.tools.append("request_save")
+    result = await prepare(turn)
+    if any(c.type == "confirm_card" for c in turn.components):
+        reply = _CARD_REPLY[language(turn, message)].format(noun=draft.spec.noun.title())
+        turn.fixed_text = " ".join([*notes, reply])
+    else:
+        turn.fixed_text = result  # HIS's own reason for refusing
+
+
+_CITY_REPLY = {
+    "en": ("Cities in {district}: {count}. Click one to fill it.", "Choose the district first, then ask for the cities.",
+           "HIS has no city for {district}."),
+    "hinglish": ("{district} ki {count} city neeche hain. Click karke chuniye.", "Pehle district chuniye, phir city poochhiye.",
+                 "{district} ke liye HIS mein koi city nahi hai."),
+    "hi": ("{district} के {count} शहर नीचे हैं। क्लिक करके चुनिए।", "पहले जिला चुनिए, फिर शहर पूछिए।",
+           "{district} के लिए HIS में कोई शहर नहीं है।"),
+}
+
+
+async def list_cities(turn: Turn, message: str) -> str:
+    """Every city of the district on the form, straight from HIS, each one click away. No model."""
+    draft = turn.state.draft
+    assert draft is not None
+    shown, no_district, none = _CITY_REPLY[language(turn, message)]
+    if not draft.values.get("districtId"):
+        return no_district
+    district = draft.labels["districtId"]
+    rows = await turn.his.places("cities", int(draft.values["districtId"]))
+    if not rows:
+        return none.format(district=district)
+    parents = [k for k in LOCATION_KEYS[:-1] if draft.values.get(k)]
+    turn.state.choices = [
+        form.Choice(
+            ids={**{k: int(draft.values[k]) for k in parents}, "cityId": int(row["id"])},
+            names={**{k: draft.labels[k] for k in parents}, "cityId": str(row["name"])},
+        )
+        for row in sorted(rows, key=lambda r: str(r["name"]).lower())
+    ]
+    options = [
+        s.Option(label=c.names["cityId"], action="pick_place", value=str(i)) for i, c in enumerate(turn.state.choices)
+    ]
+    turn.show(s.PickList(title=f"Cities in {district}", options=options))
+    return shown.format(district=district, count=len(options))
+
+
+def picked_place(state: State, message: str) -> str | None:
+    """A typed name that is exactly one of the places on offer counts as a click on it."""
+    wanted = normalise(message)
+    hits = [i for i, c in enumerate(state.choices) if normalise(c.names.get("cityId", "")) == wanted]
+    return str(hits[0]) if state.draft and wanted and len(hits) == 1 else None
+
+
+def form_reply(turn: Turn, message: str) -> str:
+    """What happened to the form, read from the form itself: a small model may claim values that are not in it.
+
+    Empty when the turn filled no form, or also shows something the model has to explain (a table, a card).
+    """
+    draft = turn.state.draft
+    if turn.form_problems is None or draft is None:
+        return ""
+    if any(c.type not in ("form_progress", "pick_list") for c in turn.components):
+        return ""
+    filled, empty, pick, complete = _FORM_REPLY[language(turn, message)]
+    lines = [filled.format(noun=draft.spec.noun.capitalize()), *turn.form_problems]
+    if turn.state.choices:
+        lines.append(pick)
+    missing = draft.missing()
+    if missing:
+        lines.append(empty.format(missing=", ".join(missing)))
+    elif not turn.form_problems and not turn.state.choices:
+        lines.append(complete)
+    return " ".join(lines)
 
 
 async def start_new(turn: Turn, module: Module) -> form.Draft:
@@ -121,6 +280,7 @@ async def new_record(turn: Turn, module: Module, fields: BaseModel) -> str:
     # the model sometimes says "new" again for the next detail: that must not drop what is filled
     draft = turn.state.draft
     name = str(getattr(fields, module.name_field, None) or "")
+    name = "" if form.is_request_words(name) else name
     same = draft and draft.module == module.key and draft.mode == "create"
     if not (same and draft and normalise(name) in ("", normalise(draft.values.get(module.name_field, "")))):
         await start_new(turn, module)
@@ -139,6 +299,15 @@ async def change_record(turn: Turn, module: Module, record: str, fields: BaseMod
     if len(found) > 1:
         offered = offer(turn, module, found, f"edit_{module.key}")
         return offered + f" Ask which one; then call change_{module.key} again."
+    name = str(found[0][module.name_field])
+    if turn.changing and turn.changing != name:
+        # "A aur B dono mein se kiska...": undo what the first call put on the screen and ask
+        turn.commands = [c for c in turn.commands if c.type not in ("navigate", "patch_fields", "highlight_field")]
+        turn.components = [c for c in turn.components if c.type != "form_progress"]
+        turn.state.draft, turn.form_problems = None, None
+        turn.fixed_text = _WHICH_ONE[language(turn, turn.message)].format(a=turn.changing, b=name)
+        return turn.note("Two records were named. Nothing was filled. Ask the user which one.")
+    turn.changing = name
     await start_edit(turn, module, found[0])
     return await fill(turn, fields)
 
@@ -177,12 +346,33 @@ async def resume_draft(ctx: RunContext[Turn], name: str = "") -> str:
     return await fill(turn, ANY_FIELDS())
 
 
+_CANCELLED = {
+    "en": "I cancelled the {noun} draft. Nothing was saved.",
+    "hinglish": "{noun} ka draft cancel kar diya. Kuch save nahi hua.",
+    "hi": "{noun} का ड्राफ़्ट रद्द कर दिया। कुछ सेव नहीं हुआ।",
+}
+_NO_DRAFT = {
+    "en": "No draft was open, so there is nothing to cancel. Anything already done can only be changed on its own screen.",
+    "hinglish": "Koi draft khula nahi tha, isliye cancel karne ko kuch nahi hai. Jo pehle ho chuka hai wo uski apni screen se hi badlega.",
+    "hi": "कोई ड्राफ़्ट खुला नहीं था, इसलिए रद्द करने को कुछ नहीं है। जो पहले हो चुका है वह उसकी अपनी स्क्रीन से ही बदलेगा।",
+}
+_WHICH_ONE = {
+    "en": "You named two vendors: {a} and {b}. Which one should I change? Send one name.",
+    "hinglish": "Aapne do naam bataye: {a} aur {b}. Kisme badlav karna hai? Ek naam likhiye.",
+    "hi": "आपने दो नाम बताए: {a} और {b}। किसमें बदलाव करना है? एक नाम लिखिए।",
+}
+
+
 async def cancel_task(ctx: RunContext[Turn]) -> str:
-    """Drop the form being filled ("rehne do", "cancel")."""
+    """Drop the form being filled ("rehne do", "cancel", "undo")."""
     turn = ctx.deps
+    lang = language(turn, turn.message)
     if turn.state.draft is None:
+        turn.fixed_text = _NO_DRAFT[lang]
         return "Nothing was being filled."
+    noun = turn.state.draft.spec.noun
     turn.state.draft, turn.state.choices = None, []
+    turn.fixed_text = _CANCELLED[lang].format(noun=noun.capitalize() if lang == "hinglish" else noun)
     return "Draft cancelled. Nothing was saved."
 
 
@@ -204,6 +394,7 @@ async def prepare(turn: Turn) -> str:
         return NO_PERMISSION
     if draft.missing():
         return f"Cannot save yet. Missing required: {', '.join(draft.missing())}."
+    turn.form_problems = None  # HIS answers now: a Confirm card or its reason for refusing is the news
     try:
         card = await turn.his.prepare(
             {

@@ -1,0 +1,60 @@
+"""Replies the code can give without a model: a greeting, and a message that holds several tasks."""
+
+import re
+
+from app.forms.matching import normalise
+
+GREETINGS = frozenset(
+    ["hello", "hi", "hii", "hey", "helo", "hello ji", "namaste", "namaskar", "good morning", "good afternoon",
+     "good evening", "नमस्ते", "नमस्कार", "हेलो", "हैलो"]
+)
+GREETING = {
+    "en": "Hello! I can help with vendors, purchase, stock, billing, admission and reports. What would you like to do?",
+    "hinglish": "Namaste! Main vendor, purchase, stock, billing, admission aur reports mein madad kar sakta hoon. Bataiye, kya karna hai?",
+    "hi": "नमस्ते! मैं वेंडर, परचेज़, स्टॉक, बिलिंग, एडमिशन और रिपोर्ट में मदद कर सकता हूँ। बताइए, क्या करना है?",
+}
+
+# "phir se" means "again", not "next"
+_NEXT = re.compile(r"[\s,.;]+(?:and then|then|aur phir|phir|fir|uske baad|uske bad|फिर|उसके बाद)(?!\s+se\b)[\s,.;]+", re.IGNORECASE)
+_ONE_AT_A_TIME = {
+    "en": "I do one task per message, so I did the first. Send the next ones one by one: {steps}",
+    "hinglish": "Main ek message mein ek hi kaam karta hoon, isliye pehla kiya. Baaki ek ek karke bhejiye: {steps}",
+    "hi": "मैं एक संदेश में एक ही काम करता हूँ, इसलिए पहला किया। बाकी एक-एक करके भेजिए: {steps}",
+}
+
+
+def is_greeting(message: str) -> bool:
+    return normalise(message) in GREETINGS
+
+
+def first_step(message: str) -> tuple[str, list[str]]:
+    """The first task of a message that says "X phir Y phir Z", and the rest. One task stays as it is."""
+    parts = [part.strip() for part in _NEXT.split(message) if part.strip()]
+    if len(parts) < 2 or any(len(part.split()) < 2 for part in parts):
+        return message, []
+    return parts[0], parts[1:]
+
+
+def later_steps(steps: list[str], language: str) -> str:
+    return _ONE_AT_A_TIME[language].format(steps=" | ".join(f'"{step}"' for step in steps))
+
+
+# "delete the vendor": the reviewed manual says a master record is made Inactive, never deleted.
+# "duplicate hata do" is a different question (how to fix a double entry) and is left to the model.
+_DELETE = re.compile(
+    r"\b(?:delete|remove|hata ?do|hata ?de|hatao|hata|mita ?do|mita ?de)\b|हटा|मिटा|डिलीट", re.IGNORECASE
+)
+_MASTER = re.compile(r"\b(?:vendor|supplier|manufacturer|rack)\b|वेंडर|सप्लायर|निर्माता|रैक", re.IGNORECASE)
+_DUPLICATE = re.compile(r"duplicate|double|do baar|dobara|दो बार", re.IGNORECASE)
+_NO_DELETE = {
+    "en": "A vendor, manufacturer or rack cannot be deleted in HIS. Open it and set its status to Inactive instead. Tell me which one and I will fill that for you; you press Save.",
+    "hinglish": "HIS mein vendor, manufacturer ya rack delete nahi hota; use Inactive kiya jata hai. Bataiye kaun sa, main status Inactive bhar dunga, Save aap dabayenge.",
+    "hi": "HIS में वेंडर, मैन्युफैक्चरर या रैक डिलीट नहीं होता; उसे Inactive किया जाता है। बताइए कौन सा, मैं स्टेटस Inactive भर दूँगा, Save आप दबाएँगे।",
+}
+
+
+def delete_note(message: str, language: str) -> str:
+    """The fixed reply for "delete this vendor/manufacturer/rack", or "" for any other message."""
+    if _DELETE.search(message) and _MASTER.search(message) and not _DUPLICATE.search(message):
+        return _NO_DELETE[language]
+    return ""

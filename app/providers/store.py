@@ -11,7 +11,13 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet, InvalidToken
 
 # cloud addresses are fixed here, so a typed address can never receive a cloud key
-CLOUD = {"anthropic": None, "openai": None, "gemini": None, "groq": "https://api.groq.com/openai/v1"}
+CLOUD = {
+    "anthropic": None,
+    "openai": None,
+    "gemini": None,
+    "groq": "https://api.groq.com/openai/v1",
+    "nvidia": "https://integrate.api.nvidia.com/v1",
+}
 NAMES = (*CLOUD, "local")
 # one question costs about 7,000 tokens; the top stops a typing mistake from removing the spending cap
 MIN_DAILY, MAX_DAILY = 10_000, 100_000_000

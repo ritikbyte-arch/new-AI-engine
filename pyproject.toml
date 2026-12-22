@@ -29,6 +29,8 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 110
+# Colab needs `unsloth` imported before `transformers`; a sorter would undo that
+extend-exclude = ["*.ipynb"]
 
 [tool.mypy]
 strict = true

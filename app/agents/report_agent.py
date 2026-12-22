@@ -1,5 +1,6 @@
 """Data agent's report tool: HIS decides which datasets and fields exist and runs the query; no SQL here."""
 
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -31,6 +32,25 @@ def catalog_lines(datasets: list[dict[str, Any]]) -> str:
     return head + "\n" + "\n".join(lines)
 
 
+_DAYS_BACK = {
+    "today": 0, "aaj": 0, "आज": 0, "yesterday": 1, "kal": 1, "कल": 1,
+    "last week": 7, "pichle hafte": 7, "pichhle hafte": 7, "पिछले हफ्ते": 7, "this week": 7,
+}
+
+
+def day_from(text: str) -> str | None:
+    """YYYY-MM-DD for a date or a day word a small model passed on as it was; None when it is neither."""
+    text = text.strip().lower()
+    if not text:
+        return ""
+    if text in _DAYS_BACK:
+        return (date.today() - timedelta(days=_DAYS_BACK[text])).isoformat()
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        return None
+
+
 async def run_report(
     ctx: RunContext[Turn],
     dataset: str,
@@ -52,8 +72,8 @@ async def run_report(
         filters: conditions, all must match.
         group_by: a field marked (group), for "wise" questions.
         sum_field: a field marked (sum), for totals.
-        from_date: YYYY-MM-DD, only for datasets that take dates; empty means the last 30 days.
-        to_date: YYYY-MM-DD; empty means today.
+        from_date: YYYY-MM-DD (or today, yesterday, last week), only for datasets that take dates; empty means the last 30 days.
+        to_date: YYYY-MM-DD (or today, yesterday); empty means today.
     """
     turn = ctx.deps
     if dataset in turn.blocked:
@@ -62,6 +82,10 @@ async def run_report(
         turn.scope = "no_permission"
         return NO_PERMISSION
     turn.dataset = dataset
+    start, end = day_from(from_date), day_from(to_date)
+    if start is None or end is None:
+        return turn.note("The date is not a date. Ask the user for it as a day, like 2026-12-21, or say today/yesterday.")
+    from_date, to_date = start, "" if to_date.strip().lower() in ("last week", "pichle hafte", "pichhle hafte", "this week") else end
     try:
         report = await turn.his.report(
             {

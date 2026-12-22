@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.forms import validators as v
-from app.forms.matching import match
+from app.forms.matching import match, normalise
 from app.forms.module import LOCATION_KEYS, Module, modules
 from app.tools.his_client import HisClient
 
@@ -59,6 +59,17 @@ _CHECKS = {
 }
 
 
+# the words of the request itself, which a small model sometimes sends as the record's name
+_REQUEST_WORDS = frozenset(
+    ["a", "an", "add", "banao", "company", "create", "karo", "manufacturer", "naya", "naye", "nayi", "new", "plz", "pls", "please", "rack", "supplier", "the", "vendor", "नया", "नयी", "वेंडर", "सप्लायर", "जोड़ो"]
+)
+
+
+def is_request_words(value: str) -> bool:
+    words = value.lower().split()
+    return bool(words) and all(w.strip(".,!") in _REQUEST_WORDS for w in words)
+
+
 def set_simple_fields(draft: Draft, fields: dict[str, str]) -> tuple[list[str], list[str]]:
     """Validates and stores plain fields. Returns (changed keys, problems)."""
     changed, problems = [], []
@@ -66,6 +77,8 @@ def set_simple_fields(draft: Draft, fields: dict[str, str]) -> tuple[list[str], 
         key = field.key
         raw = fields.get(key)
         if raw is None or key in LOCATION_KEYS or key == "mappingBranch":
+            continue
+        if key == draft.spec.name_field and is_request_words(raw):
             continue
         check = _CHECKS.get(field.check)
         result = check(raw) if check else v.text(raw, field.max_length, field.label)
@@ -131,6 +144,7 @@ class LocationResult(BaseModel):
     changed: list[str] = Field(default_factory=list)
     choices: list[Choice] = Field(default_factory=list)
     problem: str = ""
+    note: str = ""  # something the user should see that does not stop a save
 
 
 def _with(base: Choice, key: str, row: dict[str, Any]) -> Choice:
@@ -184,6 +198,12 @@ async def resolve_location(
         if len(found) == 1:
             draft.put("cityId", str(found[0]["id"]), str(found[0]["name"]))
             return LocationResult(changed=["cityId"])
+        if found:  # several in the district already on the form: ask, never look elsewhere
+            ids = {k: int(draft.values[k]) for k in LOCATION_KEYS[:3] if draft.values.get(k)}
+            names = {k: draft.labels[k] for k in ids}
+            return LocationResult(
+                choices=[_with(Choice(ids=ids, names=names), "cityId", c) for c in found]
+            )
 
     candidates: list[tuple[Choice, str]] = []
     for row in search_states:
@@ -216,14 +236,29 @@ async def resolve_location(
         near_cities += [str(c["name"]) for c in near]
     exact = [m for m in matches if m.names["cityId"].lower() == city.strip().lower()]
     matches = exact or matches
+    if not exact:
+        # masters name the town itself "Jaipur City" beside its areas, "Shyam Nagar (Jaipur)"
+        own = {f"{normalise(city)} city", f"{normalise(city)} city so"}
+        town = [m for m in matches if normalise(m.names["cityId"]) in own]
+        if len(town) == 1:
+            return LocationResult(
+                changed=apply_choice(draft, town[0]),
+                note=f"Filled '{town[0].names['cityId']}' for '{city.strip()}'.",
+            )
     if len(matches) == 1:
         return LocationResult(changed=apply_choice(draft, matches[0]))
     if matches:
-        return LocationResult(choices=matches[:8])
+        # the city is still the user's choice, but what every match agrees on is already known
+        first = matches[0]
+        shared = [k for k in first.ids if all(m.ids[k] == first.ids[k] for m in matches)]
+        known = Choice(ids={k: first.ids[k] for k in shared}, names={k: first.names[k] for k in shared})
+        note = "" if exact else f"No city is named exactly '{city.strip()}'. These contain that name."
+        # every one is offered: the right place must not be cut off a short list
+        return LocationResult(changed=apply_choice(draft, known), choices=matches, problem=note)
     changed = apply_choice(draft, found_d[0][0]) if len(found_d) == 1 else []
     return LocationResult(
         changed=changed,
-        problem=f"City '{city}' is not in the HIS city master."
+        problem=f"City '{city}' does not exist in HIS. Type \"saari city dikhao\" to see every city."
         + (f" Did you mean: {', '.join(dict.fromkeys(near_cities))}?" if near_cities else ""),
     )
 

@@ -1,11 +1,13 @@
 """The second master (Manufacturer) runs on the same engine, from its config file alone."""
 
+import pytest
+
 from app.forms.module import Module, modules
 from app.orchestration.orchestrator import Orchestrator, Request
 from app.responses import schemas as s
 from scripts.new_module import draft
 from tests.conftest import Script, identity
-from tests.fake_his import FakeHis
+from tests.fake_his import PLACES, FakeHis
 from tests.test_flow import of
 
 CAPS = frozenset({"manufacturer.read", "manufacturer.create", "manufacturer.update"})
@@ -123,3 +125,41 @@ async def test_rack_create_reaches_confirm_card(engine: Orchestrator, script: Sc
     assert (patch.form_id, patch.values["rackCode"]) == ("rackForm", "B-07")
     assert next(c for c in reply.commands if c.type == "navigate").route == "medical-store-master?tab=rack"
     assert his.prepared[0]["operation"] == "rack.create"
+
+
+async def test_several_city_matches_still_fill_the_levels_they_share(
+    engine: Orchestrator, script: Script, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    offices = [{"id": 913, "name": "Sigra SO Varanasi"}, {"id": 914, "name": "Lanka SO Varanasi"}]
+    monkeypatch.setitem(PLACES["cities"], 91, offices)
+    where = {"state": "Uttar Pradesh", "district": "Varanasi", "city": "Varanasi"}
+    script.steps = [[("new_vendor", {"fields": {"vendorName": "Zed Health", **where}})], "City chuniye."]
+    reply = await engine.handle(identity(), Request(message="add vendor Zed Health, Varanasi UP"))
+    patch = next(c for c in reply.commands if c.type == "patch_fields")
+    assert (patch.values["stateId"], patch.values["districtId"]) == ("9", "91")
+    assert "cityId" not in patch.values  # the user picks the city
+    assert len(of(reply, s.PickList).options) == 2
+
+
+async def test_a_field_named_by_its_screen_label_is_not_dropped(engine: Orchestrator, script: Script) -> None:
+    # a small model writes the label ("drugLicenceNo") where the argument is "dlno"
+    said = {"vendorName": "Zed Health", "drugLicenceNo": "A-1"}
+    script.steps = [[("new_vendor", {"fields": said})], "Baaki bataiye."]
+    reply = await engine.handle(identity(), Request(message="add vendor Zed Health, drug licence A-1"))
+    patch = next(c for c in reply.commands if c.type == "patch_fields")
+    assert patch.values["dlno"] == "A-1"
+
+
+async def test_after_a_fill_the_reply_is_written_from_the_form(engine: Orchestrator, script: Script) -> None:
+    claim = "Draft ban gaya: city Jaipur bhi set ho gayi hai."
+    script.steps = [[("new_vendor", {"fields": {"vendorName": "Zed Health", "pincode": "12"}})], claim]
+    reply = await engine.handle(identity(), Request(message="naya vendor Zed Health add karo, pincode 12"))
+    assert "city Jaipur" not in reply.text
+    assert "save nahi hua" in reply.text and "City" in reply.text  # listed as still empty
+    assert "PinCode is 6 digits" in reply.text  # what was rejected is still said
+
+
+async def test_the_form_reply_follows_the_users_language(engine: Orchestrator, script: Script) -> None:
+    script.steps = [[("new_vendor", {"fields": {"vendorName": "Zed Health"}})], "Done."]
+    reply = await engine.handle(identity(), Request(message="please add a new vendor called Zed Health"))
+    assert "Nothing is saved yet" in reply.text and "Still empty:" in reply.text
