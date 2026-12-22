@@ -84,7 +84,7 @@ def writes_a_tool_call(text: str) -> bool:
     """True when the model typed a function call into its answer instead of making the call."""
     return bool(_TOOL_CALL_AS_TEXT.search(text) or _TOOL_NAME.search(text))
 _TOOL_NAME = re.compile(
-    r"\b(request_save|set_fields|resume_draft|cancel_task|run_report|mark_not_integrated|search_help"
+    r"\b(request_save|set_fields|resume_draft|cancel_task|run_report|mark_not_integrated|search_help|open_screen"
     r"|(new|change|search)_(vendor|rack|manufacturer)|list_(vendors|racks|manufacturers)|draft_[a-z_]+)\b"
 )
 

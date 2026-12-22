@@ -92,7 +92,7 @@ async def test_a_local_model_gets_only_the_tools_for_the_topic(engine: Orchestra
     local = await tools_sent(engine, "vendor list dikhao")
     assert {"list_vendors", "search_vendor", "change_vendor", "decline", "search_help"} <= local
     assert not {"new_rack", "search_manufacturer"} & local
-    assert len(local) <= len(everything) / 2
+    assert len(local) <= len(everything) * 0.55  # open_screen is always offered, so a little over half
     assert await tools_sent(engine, "XYZ ki details") == everything, "an unclear topic keeps every tool"
 
 
@@ -149,9 +149,11 @@ async def test_a_tool_call_written_as_text_is_retried_once_and_then_acts(
 
 
 async def test_a_function_name_typed_as_the_answer_is_also_retried_once(
-    engine: Orchestrator, script: Script
+    engine: Orchestrator, script: Script, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.test_reports import REPORTER
+
+    monkeypatch.setattr("app.orchestration.lay_reports.ENABLED", False)  # this is about the model's text
 
     script.steps = [
         'run_report(dataset="lowStock")',
@@ -163,10 +165,12 @@ async def test_a_function_name_typed_as_the_answer_is_also_retried_once(
 
 
 async def test_a_report_call_written_as_text_with_made_up_arguments_still_runs_the_report(
-    engine: Orchestrator, script: Script, his: object
+    engine: Orchestrator, script: Script, his: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Live chat 2026-12-21: the model wrote run_report as JSON with group/threshold/date, which the tool does not take."""
     from tests.test_reports import REPORTER
+
+    monkeypatch.setattr("app.orchestration.lay_reports.ENABLED", False)  # this is about the model's text
 
     leak = '{"name": "run_report", "parameters": {"dataset":"purchaseOrder","group":"item","threshold":"0"}}'
     script.steps = [leak, leak]  # the retry leaks too

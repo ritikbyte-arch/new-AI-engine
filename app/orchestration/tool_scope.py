@@ -11,7 +11,7 @@ from app.forms.module import modules
 from app.orchestration.state import State
 
 # offered whatever the topic is; they do not count as knowing the topic
-ALWAYS = {"decline", "mark_not_integrated", "search_help", "request_save", "cancel_task", "resume_draft"}
+ALWAYS = {"decline", "mark_not_integrated", "search_help", "request_save", "cancel_task", "resume_draft", "open_screen"}
 
 _WORDS: list[tuple[str, tuple[str, ...]]] = [
     (r"vendor|supplier|वेंडर|सप्लायर", ("vendor",)),

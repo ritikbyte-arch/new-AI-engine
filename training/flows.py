@@ -497,6 +497,42 @@ def _noted() -> list[dict[str, Any]]:
     return cases
 
 
+_OPENED = {"en": "{title} is opening.", "hinglish": "{title} khul raha hai.", "hi": "{title} खुल रहा है।"}
+
+
+def _open_screens() -> list[dict[str, Any]]:
+    """Going to a screen by its name, in plain words and with typing mistakes: one open_screen call."""
+    names = [
+        ("stock-receiving", "Stock Receiving (GRN)", ["stock receiving", "grn", "goods receipt"],
+         ["stock reciving", "stock recieaving", "GRN", "stok receiving"], "स्टॉक रिसीविंग"),
+        ("purchase-order", "Purchase Order", ["purchase order", "PO"], ["purchse order", "purchase ordr", "puchase order"],
+         "परचेज़ ऑर्डर"),
+        ("purchase-request", "Purchase Request", ["purchase request", "indent"], ["purchse request", "purchase reqest"],
+         "परचेज़ रिक्वेस्ट"),
+        ("patient-registration", "Patient Registration", ["patient registration", "registration"],
+         ["patient registraton", "pateint registration"], "पेशेंट रजिस्ट्रेशन"),
+        ("ipd-admission", "IPD Admission", ["ipd admission", "admission"], ["ipd admision", "admision"], "आईपीडी एडमिशन"),
+        ("ipd-billing", "IPD Billing", ["ipd billing"], ["ipd biling", "ipd bilng"], "आईपीडी बिलिंग"),
+        ("opd-billing", "OPD Billing", ["opd billing"], ["opd biling", "opd bilng"], "ओपीडी बिलिंग"),
+        ("medicine-sales", "Medicine Sales", ["medicine sales", "pharmacy sales"], ["medicin sales", "medicine sels"],
+         "मेडिसिन सेल्स"),
+    ]
+    cases: list[dict[str, Any]] = []
+    for route, title, clean, typos, hindi in names:
+        if route in ("ipd-admission", "patient-registration"):
+            continue  # code handles these two (admission asks for details; registration reads private data)
+        says_en = [f"open {n} screen" for n in clean[:2]] + [f"take me to {clean[0]}"]
+        says_hinglish = [f"{n} page open karo" for n in clean[:2]] + [f"{n} kholo" for n in typos] + [f"{typos[0]} ka page karo"]
+        says_hi = [f"{hindi} खोलो", f"{hindi} स्क्रीन खोलिए"]
+        for lang, said in (("en", says_en), ("hinglish", says_hinglish), ("hi", says_hi)):
+            for text in said:
+                cases.append(_case(
+                    f"flow-open-{route}", [text], [[("open_screen", {"screen": route})]],
+                    _OPENED[lang].format(title=title), lang, tool="open_screen", navigate=True,
+                ))
+    return cases
+
+
 def _front_desk() -> list[dict[str, Any]]:
     """Billing, admission and discharge: drafts on the screen; the user saves."""
     cases: list[dict[str, Any]] = []
@@ -540,7 +576,7 @@ def _front_desk() -> list[dict[str, Any]]:
 
 
 def cases() -> list[dict[str, Any]]:
-    return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_noted()]
+    return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_open_screens(), *_noted()]
 
 
 def seeds() -> list[dict[str, Any]]:

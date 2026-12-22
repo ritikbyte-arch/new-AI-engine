@@ -125,3 +125,9 @@ async def test_a_title_is_not_a_doctor_name_so_admit_still_opens_the_admission_s
 
     assert script.seen == []
     assert [(c.type, c.route) for c in reply.commands] == [("navigate", "ipd-admission")]
+
+
+@pytest.mark.parametrize("message", ["reorder level se kam wale items dikhao", "reorder lvl se nichhe kon sa maal hai"])
+def test_a_reorder_level_question_runs_the_low_stock_report(message: str) -> None:
+    found = lay_reports.match(message)
+    assert isinstance(found, lay_reports.Report) and found.dataset == "lowStock"

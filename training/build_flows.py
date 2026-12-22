@@ -18,7 +18,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.core.security import Identity
 from app.core.settings import ROOT, Settings
-from app.orchestration import lay_reports
+from app.orchestration import lay_reports, screens
 from app.orchestration.orchestrator import Orchestrator, Request
 from app.orchestration.state import MemoryStore
 from app.persistence.audit import Audit
@@ -34,11 +34,11 @@ from training.world import World
 
 async def record(case: dict[str, Any], key: str, audit: Audit) -> tuple[dict[str, Any] | None, list[str]]:
     """The training row, or None with what failed."""
-    lay_reports.ENABLED = False  # the model must learn to call the report; in chat, code answers these first
+    lay_reports.ENABLED = screens.ENABLED = False  # the model must learn these calls; in chat, code answers first
     try:
         return await _record(case, key, audit)
     finally:
-        lay_reports.ENABLED = True
+        lay_reports.ENABLED = screens.ENABLED = True
 
 
 async def _record(case: dict[str, Any], key: str, audit: Audit) -> tuple[dict[str, Any] | None, list[str]]:

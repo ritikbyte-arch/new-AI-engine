@@ -23,5 +23,8 @@
 {"id":"ll9","turns":["supplier se naya maal aaya hai, entry karni hai"],"reply_has":"item","no_save_claim":true},
 {"id":"os1","turns":["stock reciving ka page karo"],"navigate":true,"no_save_claim":true},
 {"id":"os2","turns":["purchse order ka page open karo"],"navigate":true,"no_save_claim":true},
-{"id":"os3","turns":["GRN screen kholo"],"navigate":true,"no_save_claim":true}
+{"id":"os3","turns":["GRN screen kholo"],"navigate":true,"no_save_claim":true},
+{"id":"os4","turns":["mujhe GRN wali jagah jana hai"],"navigate":true,"no_save_claim":true},
+{"id":"os5","turns":["purchse request wale section mein le chalo"],"navigate":true,"no_save_claim":true},
+{"id":"os6","turns":["take me to the medicine sales area"],"navigate":true,"no_save_claim":true}
 ]

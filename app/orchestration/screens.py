@@ -7,7 +7,11 @@ user to a screen they already have in the menu; HIS enforces rights on every rea
 import re
 from dataclasses import dataclass
 from difflib import get_close_matches
+from typing import Literal
 
+from pydantic_ai import RunContext
+
+from app.agents.context import Turn
 from app.forms.matching import normalise
 
 
@@ -42,8 +46,14 @@ def _has(word: str, tokens: list[str]) -> bool:
     return bool(get_close_matches(word, tokens, n=1, cutoff=_CUTOFF))
 
 
+# off while training rows are recorded: the model must learn to call open_screen itself
+ENABLED = True
+
+
 def find(message: str) -> Screen | None:
     """The screen the message asks to open, or None for a question, a task or no screen name."""
+    if not ENABLED:
+        return None
     text = normalise(message)
     tokens = re.findall(r"[a-z]+", text)
     if not tokens or len(tokens) > _MAX_WORDS or not _OPEN.search(message) or _TASK.search(message):
@@ -54,3 +64,26 @@ def find(message: str) -> Screen | None:
         )):
             return screen
     return None
+
+
+# the only routes the model may open; a test keeps this list equal to SCREENS
+ScreenName = Literal[
+    "stock-receiving", "purchase-order", "purchase-request", "patient-registration",
+    "ipd-admission", "ipd-billing", "opd-billing", "medicine-sales",
+]
+
+
+async def open_screen(ctx: RunContext[Turn], screen: ScreenName) -> str:
+    """Open one of these HIS screens when the user only wants to go there ("stock receiving kholo",
+    "GRN ka page", "purchase order screen"). Use it for any screen except Vendor, Manufacturer and Rack master
+    (those have their own open_ tool). Do not use it to fill, change or save anything.
+
+    Args:
+        screen: the screen's route: stock-receiving (GRN, goods received), purchase-order, purchase-request
+            (indent), patient-registration, ipd-admission, ipd-billing, opd-billing, medicine-sales.
+    """
+    shown = next((s for s in SCREENS if s.route == screen), None)
+    if shown is None:  # the schema already limits this; the check keeps the allowlist in code too
+        return ctx.deps.note("That screen cannot be opened from here.")
+    ctx.deps.command(type="navigate", route=shown.route)
+    return f"Opening {shown.title} (the app confirms when it is open)."

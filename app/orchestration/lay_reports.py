@@ -21,8 +21,8 @@ _NOT_AN_ITEM = frozenset(
     ["ki", "ka", "ke", "ko", "goli", "tablet", "tab", "dawai", "dawa", "syrup", "injection", "capsule", "hai", "hain", "mein", "me", "ye", "wo", "aaj", "abhi", "store", "pharmacy", "medical", "mujhe", "batao", "bataiye", "bata", "dikhao", "please", "kya", "kitni", "kitna", "kitne", "stock", "sab", "total"]
 )
 
-_LOW = re.compile(r"(?i)khatam|kam\s+pad|kam\s+ho|dawai\s+kam|dawa\s+kam|stock\s+kam|low\s+stock|shortage|out of stock")
-_ASKING = re.compile(r"(?i)\b(kaun|kaunsi|konsi|kaun si|kya|kitn\w*|dikhao|batao|bataiye|list|which|show|what)\b")
+_LOW = re.compile(r"(?i)re-?order|nichh?e|khatam|kam\s+pad|kam\s+ho|dawai\s+kam|dawa\s+kam|stock\s+kam|low\s+stock|shortage|out of stock")
+_ASKING = re.compile(r"(?i)\b(kon|kaun|kaunsi|konsi|kaun si|kya|kitn\w*|dikhao|batao|bataiye|list|which|show|what)\b")
 _EXPIRY = re.compile(r"(?i)\bexpir\w*|date\s+nikal|date\s+nikl|expire\s+ho")
 _SALE = re.compile(r"(?i)\bbikri\b|\bsales?\b|बिक्री")
 _COLLECTION = re.compile(r"(?i)paisa|collection|kamai|income|कलेक्शन")
