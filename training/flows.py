@@ -533,6 +533,67 @@ def _open_screens() -> list[dict[str, Any]]:
     return cases
 
 
+_ATTACH = {
+    "en": "Press the paperclip in the chat and send the photo or PDF of the bill. I fill Stock Receiving; you check and save.",
+    "hinglish": "Chat mein paperclip dabakar bill ki photo ya PDF bhejiye. Main Stock Receiving bhar dunga, aap check karke Save karein.",
+    "hi": "चैट में पेपरक्लिप दबाकर बिल की फ़ोटो या PDF भेजिए। मैं स्टॉक रिसीविंग भर दूँगा, आप जाँच कर सेव करें।",
+}
+_GST_DIFFERS = {
+    "en": "HIS uses the GST rate kept in Item Master. If the bill shows another rate, check that item in Item Master.",
+    "hinglish": "HIS Item Master wala GST rate lagata hai. Bill mein rate alag hai to us item ko Item Master mein check karein.",
+    "hi": "HIS आइटम मास्टर वाला GST रेट लगाता है। बिल में रेट अलग हो तो उस आइटम को आइटम मास्टर में जाँचें।",
+}
+
+
+def _invoices() -> list[dict[str, Any]]:
+    """Supplier bills typed or asked about in chat. Made-up suppliers only: a real bill never goes into training."""
+    cases: list[dict[str, Any]] = []
+    pool = medicines()
+    for i in range(16):
+        vendor = VENDORS[i % len(VENDORS)][0]
+        first, second = pool[(i * 3 + 1) % len(pool)], pool[(i * 7 + 4) % len(pool)]
+        invoice, batch, batch2 = f"SI/{400 + i}", f"AB{120 + i}", f"KD{310 + i}"
+        month, year, qty, free = 1 + i % 12, 2028 + i % 2, 10 + i % 4 * 10, i % 3
+        rate, mrp = 40 + i * 5, 60 + i * 7
+        line = {"name": first, "quantity": qty, "batch_no": batch, "expiry": f"{year}-{month:02d}", "rate": rate, "mrp": mrp}
+        free_en = f" plus {free} free" if free else ""
+        free_hi = f" {free} free" if free else ""
+        if free:
+            line["free"] = free
+        cases += _each(
+            f"flow-inv-full{i}",
+            {"en": [(f"Bill {invoice} from {vendor}: {first} {qty} packs{free_en}, batch {batch}, expiry {month:02d}/{year}, "
+                    f"rate {rate}, MRP {mrp}")],
+             "hinglish": [(f"{vendor} ka bill {invoice} aaya hai: {first} {qty} pack{free_hi}, batch {batch}, "
+                          f"exp {month:02d}/{year}, rate {rate}, mrp {mrp}. entry kar do")]},
+            [("draft_stock_receiving", {"vendor": vendor, "invoice_no": invoice, "items": [line]})],
+            _DRAFTED, tool="draft_stock_receiving",
+        )
+        cases += _each(
+            f"flow-inv-two{i}",
+            {"en": [f"invoice {invoice}, {vendor}: {first} {qty} packs batch {batch}; {second} {qty + 5} packs batch {batch2}"],
+             "hinglish": [(f"{vendor} invoice {invoice}: {first} {qty} pack batch {batch}, aur {second} {qty + 5} pack "
+                          f"batch {batch2}, chadha do")]},
+            [("draft_stock_receiving", {"vendor": vendor, "invoice_no": invoice, "items": [
+                {"name": first, "quantity": qty, "batch_no": batch},
+                {"name": second, "quantity": qty + 5, "batch_no": batch2}]})],
+            _DRAFTED, tool="draft_stock_receiving",
+        )
+    for key, says, reply in (
+        ("attach", {
+            "en": ["I have the supplier's bill, how do I enter it", "can you read an invoice photo?", "upload a bill"],
+            "hinglish": ["bill ki photo hai, kaise daalu", "supplier ka invoice kaise chadhana hai", "bill upload karna hai",
+                         "invoice ki pdf hai mere paas, entry kar doge?", "ye bill kaise bhejun"],
+            "hi": ["बिल की फ़ोटो से एंट्री कैसे करें", "सप्लायर का बिल अपलोड करना है"]}, _ATTACH),
+        ("gst", {
+            "en": ["net payable does not match the bill", "why is the GST different from the invoice"],
+            "hinglish": ["net payable bill se match nahi ho raha", "GST bill se alag aa raha hai", "total bill jitna nahi aa raha"],
+            "hi": ["नेट पेएबल बिल से मेल नहीं खा रहा", "बिल से GST अलग क्यों आ रहा है"]}, _GST_DIFFERS),
+    ):
+        cases += [_case(f"flow-inv-{key}", [text], [[]], reply[lang], lang) for lang in LANGS for text in says[lang]]
+    return cases
+
+
 def _front_desk() -> list[dict[str, Any]]:
     """Billing, admission and discharge: drafts on the screen; the user saves."""
     cases: list[dict[str, Any]] = []
@@ -576,7 +637,10 @@ def _front_desk() -> list[dict[str, Any]]:
 
 
 def cases() -> list[dict[str, Any]]:
-    return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_open_screens(), *_noted()]
+    from training.flows_item import cases as item_cases  # it builds on this file's helpers, so import it late
+
+    return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_open_screens(), *_invoices(), *_noted(),
+            *item_cases()]
 
 
 def seeds() -> list[dict[str, Any]]:

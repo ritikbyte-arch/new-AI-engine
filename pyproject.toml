@@ -17,6 +17,7 @@ dependencies = [
   "aiosqlite",              # default local store; MySQL/SQL Server via URL
   "opentelemetry-sdk>=1.46.1",
   "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+  "pillow>=13.0.0",         # invoice photos: rotate upright, shrink under the model's size limit, drop location data
 ]
 
 [dependency-groups]

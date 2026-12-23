@@ -79,6 +79,9 @@ class State(BaseModel):
     unacknowledged: list[str] = Field(default_factory=list)
     failed_commands: list[str] = Field(default_factory=list)
     hinglish: bool = False
+    invoice_vendor: dict[str, str] = Field(default_factory=dict)  # the seller on the last bill HIS did not know
+    # items of the last bill that Item Master lacks, by printed name: what the bill says, for the Item form
+    invoice_items: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     def park(self) -> None:
         if self.draft:

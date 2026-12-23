@@ -1,0 +1,119 @@
+"""One uploaded supplier invoice as a chat turn: read, check in code, fill Stock Receiving, say what is missing.
+
+No model decides anything here after the reading: rights, switches, the checks and the reply are code. The file is
+never stored or logged; the audit holds counts only (no names, numbers or prices from the bill).
+"""
+
+import json
+import logging
+import time
+import uuid
+from typing import TYPE_CHECKING
+
+import httpx
+from pydantic_ai.exceptions import AgentRunError
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
+
+from app.agents import invoice_image, invoice_reader, invoice_receiving
+from app.agents.context import Turn
+from app.core.security import Identity
+from app.privacy.masking import Masker
+from app.responses import schemas as s
+from app.tools.his_client import HisClient, HisDenied, HisError, HisUnavailable
+
+if TYPE_CHECKING:
+    from app.orchestration.orchestrator import Orchestrator
+
+log = logging.getLogger("his_ai")
+MAX_BYTES = 8_000_000
+_TEXT = {
+    "off": {
+        "en": "Reading invoices is switched off. Ask your administrator to turn it on in AI Admin.",
+        "hinglish": "Invoice padhna abhi band hai. Administrator se AI Admin mein ise on karwaiye.",
+    },
+    "bad": {
+        "en": "I can read a photo (JPG, PNG, WebP) or a PDF of the invoice, up to 8 MB.",
+        "hinglish": "Invoice ki photo (JPG, PNG, WebP) ya PDF bhejiye, 8 MB tak.",
+    },
+    "unreadable": {
+        "en": "I could not open that file as a picture or PDF (PDFs: up to 10 pages). Try another photo or the PDF.",
+        "hinglish": "Ye file photo ya PDF ki tarah khul nahi payi (PDF 10 page tak). Doosri photo ya PDF bhejiye.",
+    },
+    "busy": {
+        "en": "I could not read the invoice just now. Try again in a minute, or type the items.",
+        "hinglish": "Invoice abhi padh nahi paya. Thodi der mein dobara try kijiye, ya items type kijiye.",
+    },
+    "denied": {"en": "Your role cannot receive stock.", "hinglish": "Aapke role mein iska access nahi hai."},
+    "down": {
+        "en": "HIS data cannot be loaded right now. Try again shortly.",
+        "hinglish": "Abhi HIS se data load nahi ho pa raha, thodi der mein try karein.",
+    },
+}
+
+
+async def read_with_saved_key(engine: "Orchestrator", hosp_id: int, data: bytes, media: str) -> invoice_reader.Invoice:
+    chosen = engine.providers.get(hosp_id, "anthropic")
+    if chosen is None or not chosen.key:
+        raise HisError("Save an Anthropic API key in AI Admin first.")
+    _, model = engine.providers.invoice(hosp_id)
+    return await invoice_reader.read_invoice(
+        AnthropicModel(model, provider=AnthropicProvider(api_key=chosen.key)), data, media
+    )
+
+
+async def handle(engine: "Orchestrator", identity: Identity, data: bytes, media: str) -> s.AssistantReply:
+    started, correlation = time.monotonic(), uuid.uuid4().hex
+    state = await engine.store.load(identity.scope_key)
+    lang = "hinglish" if state.hinglish else "en"
+    on, model = engine.providers.invoice(identity.hosp_id)
+    turn = Turn(
+        identity, HisClient(engine.http, engine.breaker, identity.token, correlation), engine.settings, state,
+        Masker(state.mask_table, engine.settings.mask_identifiers),
+    )
+    counts: dict[str, object] = {"op": "invoice", "bytes": len(data), "media": media, "model": model}
+    scope: s.Scope = "supported"
+    if not engine.settings.enabled:
+        text, scope = "AI assistant is switched off by the administrator.", "temporary_failure"
+    elif not turn.can("stockReceiving.create"):
+        text, scope = _TEXT["denied"][lang], "no_permission"
+    elif not on:
+        text, scope = _TEXT["off"][lang], "not_integrated"
+    elif not data or len(data) > MAX_BYTES or invoice_reader.media_type(data) != media or not media:
+        text = _TEXT["bad"][lang]
+    else:
+        text = ""
+        try:
+            photo = invoice_image.quality(data)
+            data, media = invoice_image.prepare(data, media)
+            checked = invoice_reader.check(await engine.invoice_reader(identity.hosp_id, data, media))
+            counts |= {"lines": len(checked.lines), "warnings": len(checked.warnings), "photo": photo}
+            text = await invoice_receiving.fill(turn, checked, lang, photo)
+            counts["filled"] = any(c.type == "patch_fields" for c in turn.commands)
+        except invoice_image.BadInvoiceFile as error:
+            counts["refused"] = str(error)
+            text = _TEXT["unreadable"][lang]
+        except HisDenied:
+            text, scope = _TEXT["denied"][lang], "no_permission"
+        except HisUnavailable:
+            text, scope = _TEXT["down"][lang], "temporary_failure"
+        except HisError as error:
+            text = error.message
+        except (AgentRunError, ExceptionGroup, TimeoutError, httpx.HTTPError) as error:
+            log.warning("invoice %s failed: %s", correlation, type(error).__name__)
+            counts["error"] = type(error).__name__
+            text, scope = _TEXT["busy"][lang], "temporary_failure"
+            turn.components, turn.commands = [], []
+
+    state.remember("[invoice uploaded]", text)
+    state.mask_table = turn.masker.table
+    await engine.store.save(identity.scope_key, state)
+    duration = int((time.monotonic() - started) * 1000)
+    await engine.audit.write(
+        correlation_id=correlation, hosp_id=identity.hosp_id, user_id=identity.user_id, event="invoice",
+        detail=json.dumps(counts), duration_ms=duration, provider="anthropic" if on else "",
+    )
+    return s.AssistantReply(
+        text=text, scope=scope, components=turn.components, commands=turn.commands,
+        meta={"correlationId": correlation, "ms": duration, "tools": ["read_invoice"] if turn.commands else []},
+    )

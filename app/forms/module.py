@@ -15,6 +15,12 @@ class FieldSpec(BaseModel):
     required: bool = False
     max_length: int = Field(default=500, alias="maxLength")
     check: str = ""
+    # a dropdown filled from a HIS list (connector lookups/{kind}): the model names it in `arg`, the draft holds the id
+    lookup: str = ""
+    arg: str = ""
+    parent: str = ""  # the field whose chosen value this list depends on (sub-sub group <- sub group)
+    # a dropdown with a fixed list on the screen
+    choices: list[str] = Field(default_factory=list)
 
 
 class Pick(BaseModel):
@@ -25,6 +31,9 @@ class Pick(BaseModel):
 class Module(BaseModel):
     key: str
     enabled: bool = False  # a generated file does nothing until a developer has reviewed it
+    # HIS cannot list this master completely (Item Master lists 500 rows at most), so nothing is searched or changed
+    # from chat: only new records are added
+    create_only: bool = Field(default=False, alias="createOnly")
     noun: str
     screen_title: str = Field(alias="screenTitle")
     screen: str
@@ -43,7 +52,7 @@ class Module(BaseModel):
 
     def args(self) -> list[str]:
         """The argument names a tool takes for this module (ids become the names people say)."""
-        plain = [f.key for f in self.fields if f.key not in (*LOCATION_KEYS, "mappingBranch")]
+        plain = [f.arg or f.key for f in self.fields if f.key not in (*LOCATION_KEYS, "mappingBranch")]
         if self.has("mappingBranch"):
             plain.append("branches")
         if self.has("cityId"):

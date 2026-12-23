@@ -24,6 +24,9 @@ _WORDS: list[tuple[str, tuple[str, ...]]] = [
     (r"admit|admission|\bbh?arti\b|भर्ती", ("draft_admission", "run_report")),
     (r"discharge|डिस्चार्ज", ("draft_discharge", "run_report")),
     (r"\brack|रैक|\blocation\b|लोकेशन|cold room", ("rack",)),
+    # the Item Master form only: a stock question about an item is a report
+    (r"item\s*master|medicine\s*master|(?:naya|naye|nayi|nya|nai|new|add)\s+(?:ite?ms?|itam|itme|medicine|dawa\w*|dawai)|(?:ite?m|itam|medicine)\s+add\b"
+     + r"|आइटम\s*मास्टर|दवा\s*मास्टर|(?:नया|नई|नयी)\s+(?:आइटम|दवा|दवाई|मेडिसिन)|(?:आइटम|दवा|मेडिसिन)\s+जोड़", ("item",)),
     # stock levels are a report even when the vendor screen is open ("reorder level se kam wale items")
     (r"re-?order|low stock|out of stock|stock\s*(?:se\s*)?kam|\bkam\s+stock|khatam|shortage|नीचे|कम स्टॉक", ("run_report",)),
     (r"report|kitne|kitna|count|stock|\bbed|patient|\blab\b|\bsale|\btest|कितने|रिपोर्ट|स्टॉक|बेड|मरीज",

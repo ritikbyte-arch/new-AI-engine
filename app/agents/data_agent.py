@@ -222,4 +222,5 @@ def _tools(module: Module) -> list[Callable[..., Any]]:
 
 
 def tools() -> list[Callable[..., Any]]:
-    return [tool for module in modules().values() for tool in _tools(module)]
+    # a master HIS cannot list completely is never searched: "not found" would be a guess
+    return [tool for module in modules().values() if not module.create_only for tool in _tools(module)]

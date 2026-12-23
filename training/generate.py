@@ -29,7 +29,7 @@ from training.seeds import PATIENT_DATASETS, all_seeds, names_approval, patient_
 from training.world import World, vary_items
 from training.writer import STYLES, Writer
 
-CAPS = [f"{m}.{r}" for m in ("vendor", "manufacturer", "rack") for r in ("read", "create", "update")] + [
+CAPS = [f"{m}.{r}" for m in ("vendor", "manufacturer", "rack", "item") for r in ("read", "create", "update")] + [
     "purchaseOrder.read", "itemStock.read", "pharmacySale.read", "lowStock.read", "purchaseOrder.create",
     "purchaseRequest.create", "purchaseRequest.read", "stockReceiving.create", "stockReceiving.read",
     "patientRegistration.create", "opdBilling.create", "ipdBilling.create", "ipdAdmission.create",

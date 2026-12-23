@@ -7,3 +7,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 evals/results/
+
+# real supplier bills and their readings: never pushed (the repository is public)
+evals/invoices/samples/sri_balaji.jpg
+evals/invoices/samples/pharma_trading.jpg
+evals/invoices/samples/rajput.jpg
+evals/invoices/samples/his_grn_print.jpg
+evals/invoices/ground_truth.json
+evals/invoices/reads_sonnet.json

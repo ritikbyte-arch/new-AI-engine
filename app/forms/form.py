@@ -56,12 +56,16 @@ _CHECKS = {
     "pincode": v.pincode,
     "credit_days": v.credit_days,
     "status": v.status,
+    "yesno": v.yes_no,
+    "gst": v.gst_percent,
+    "packing": v.packing,
+    "snomed": v.snomed,
 }
 
 
 # the words of the request itself, which a small model sometimes sends as the record's name
 _REQUEST_WORDS = frozenset(
-    ["a", "an", "add", "banao", "company", "create", "karo", "manufacturer", "naya", "naye", "nayi", "new", "plz", "pls", "please", "rack", "supplier", "the", "vendor", "नया", "नयी", "वेंडर", "सप्लायर", "जोड़ो"]
+    ["a", "an", "add", "banao", "company", "create", "item", "karo", "manufacturer", "medicine", "naya", "naye", "nayi", "new", "plz", "pls", "please", "rack", "supplier", "the", "vendor", "नया", "नयी", "वेंडर", "सप्लायर", "जोड़ो"]
 )
 
 
@@ -76,16 +80,23 @@ def set_simple_fields(draft: Draft, fields: dict[str, str]) -> tuple[list[str], 
     for field in draft.spec.fields:
         key = field.key
         raw = fields.get(key)
-        if raw is None or key in LOCATION_KEYS or key == "mappingBranch":
+        if raw is None or key in LOCATION_KEYS or key == "mappingBranch" or field.lookup:
             continue
         if key == draft.spec.name_field and is_request_words(raw):
             continue
         check = _CHECKS.get(field.check)
-        result = check(raw) if check else v.text(raw, field.max_length, field.label)
+        if field.choices:
+            result = v.choice(raw, field.choices, field.label)
+        else:
+            result = check(raw) if check else v.text(raw, field.max_length, field.label)
         if not result.ok:
             problems.append(result.message)
             continue
-        shown = ("Active" if result.value == "1" else "Inactive") if key == "isActive" else None
+        shown = None
+        if key == "isActive":
+            shown = "Active" if result.value == "1" else "Inactive"
+        elif field.check == "yesno":
+            shown = "Yes" if result.value == "1" else "No"
         draft.put(key, result.value, shown)
         changed.append(key)
     return changed, problems
@@ -117,6 +128,47 @@ async def label_branches(draft: Draft, his: HisClient) -> None:
     if ids:
         names = {str(b["id"]): str(b["name"]) for b in await his.branches()}
         draft.labels["mappingBranch"] = ", ".join(names.get(i.strip(), i.strip()) for i in ids.split(","))
+
+
+MAX_NAMED = 6  # how many names of a list are written out when asking which one is meant
+
+
+async def set_lookups(draft: Draft, fields: dict[str, str], his: HisClient) -> tuple[list[str], list[str]]:
+    """Dropdown fields filled from a HIS list: the user's words become the list's id, never a guessed one.
+
+    The fields come in the module file's order, so a parent is set before the list that depends on it.
+    Choosing another parent clears a child that may not fit it any more. Returns (changed keys, problems).
+    """
+    changed: list[str] = []
+    problems: list[str] = []
+    specs = {f.key: f for f in draft.spec.fields}
+    for field in draft.spec.fields:
+        raw = fields.get(field.arg) if field.lookup else None
+        if not raw:
+            continue
+        parent = specs.get(field.parent)
+        if parent and not draft.values.get(parent.key):
+            problems.append(f"Choose the {parent.label} first, then the {field.label}.")
+            continue
+        options = await his.lookup(field.lookup, int(draft.values[parent.key]) if parent else 0)
+        found, near = match(raw, options, lambda o: str(o["name"]))
+        if len(found) > 1:
+            names = ", ".join(str(o["name"]) for o in found[:MAX_NAMED])
+            more = f" and {len(found) - MAX_NAMED} more" if len(found) > MAX_NAMED else ""
+            problems.append(f"{field.label} '{raw.strip()}' fits several: {names}{more}. Tell me which one.")
+            continue
+        if not found:
+            hint = f" Did you mean: {', '.join(str(o['name']) for o in near)}?" if near else ""
+            problems.append(f"{field.label} '{raw.strip()}' is not in HIS masters.{hint}")
+            continue
+        chosen = found[0]
+        if draft.values.get(field.key) != str(chosen["id"]):
+            for child in draft.spec.fields:
+                if child.parent == field.key and draft.values.pop(child.key, None) is not None:
+                    draft.labels.pop(child.key, None)
+        draft.put(field.key, str(chosen["id"]), str(chosen["name"]))
+        changed.append(field.key)
+    return changed, problems
 
 
 class Choice(BaseModel):

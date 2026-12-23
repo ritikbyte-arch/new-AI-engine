@@ -27,6 +27,18 @@ made-up hospital and kept only if it passes the eval checks.
 
 For a new fault, add it to `corrections.json` and its correct calls to `_noted()` in `flows.py`.
 
+## Item Master examples (`flows_item.py`, added 2026-12-22, not trained yet)
+Adding an item from chat (`new_item`), opening its screen, refusing a user without the right, and the look-alike
+requests that must NOT add one (stock, lists). English, Hinglish and Hindi, with typing mistakes; the scenarios are
+in `flows.cases()` so every full rebuild includes them. To build only these (no key, no network, no GPU):
+
+    uv run python -m training.build_flows --out .data/training/flows-item.jsonl --only flow-item-
+    uv run python -m training.export --src .data/training/flows-item.jsonl --out .data/training/dataset-item
+
+The v3 files are not touched. A real v4 run should rebuild ALL flows (the tool list and the "User lacks" line
+the model reads changed when Item Master was added) and train once on that; `tests/test_training_item_flows.py`
+checks every written call against the tool schema and runs each case through the real assistant.
+
 ## Faults found in use
 Add each wrong or inaccurate answer to `training/corrections.json`: the sentence (made-up data only), the expected
 outcome (`tool`, `fields`, `component`), and `fault`, what went wrong. The next `generate` run rewrites and teaches them,

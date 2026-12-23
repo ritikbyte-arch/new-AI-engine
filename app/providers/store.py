@@ -21,6 +21,7 @@ CLOUD = {
 NAMES = (*CLOUD, "local")
 # one question costs about 7,000 tokens; the top stops a typing mistake from removing the spending cap
 MIN_DAILY, MAX_DAILY = 10_000, 100_000_000
+INVOICE_MODEL = "claude-sonnet-5-6"  # the one that read all three sample bills correctly
 
 
 class BadProvider(ValueError):
@@ -143,6 +144,23 @@ class ProviderStore:
         data = self._read()
         tenant_row = data.setdefault(str(hosp_id), {"providers": {}, "active": ""})
         tenant_row["limits"] = {"user": user, "tenant": tenant}
+        self._write(data)
+
+    def invoice(self, hosp_id: int) -> tuple[bool, str]:
+        """(on, model) for reading supplier invoices. Off until the administrator turns it on: the photo goes to
+        the Anthropic account saved here, so it is an explicit choice."""
+        row = self._read().get(str(hosp_id), {}).get("invoice", {})
+        return bool(row.get("on")), str(row.get("model") or INVOICE_MODEL)
+
+    def set_invoice(self, hosp_id: int, on: bool, model: str) -> None:
+        model = model.strip() or INVOICE_MODEL
+        if on:
+            saved = self.get(hosp_id, "anthropic")
+            if saved is None or not saved.key:
+                raise BadProvider("Save an Anthropic API key first: invoice photos are read with it.")
+        data = self._read()
+        tenant = data.setdefault(str(hosp_id), {"providers": {}, "active": ""})
+        tenant["invoice"] = {"on": on, "model": model}
         self._write(data)
 
     def listing(self, hosp_id: int) -> list[dict[str, object]]:

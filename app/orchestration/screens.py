@@ -81,7 +81,7 @@ def _route(value: object) -> object:
 
 async def open_screen(ctx: RunContext[Turn], screen: Annotated[ScreenName, BeforeValidator(_route)]) -> str:
     """Open one of these HIS screens when the user only wants to go there ("stock receiving kholo",
-    "GRN ka page", "purchase order screen"). Use it for any screen except Vendor, Manufacturer and Rack master
+    "GRN ka page", "purchase order screen"). Use it for any screen except Vendor, Manufacturer, Rack and Item master
     (those have their own open_ tool). Do not use it to fill, change or save anything.
 
     Args:

@@ -105,6 +105,10 @@ class HisClient:
     async def branches(self) -> list[dict[str, Any]]:
         return list(await self.get("branches") or [])
 
+    async def lookup(self, kind: str, parent_id: int = 0) -> list[dict[str, Any]]:
+        """One dropdown list of a master screen (Item Master): id and name of each entry."""
+        return list(await self.get(f"lookups/{kind}", parentId=parent_id) or [])
+
     async def places(self, level: str, parent_id: int = 0) -> list[dict[str, Any]]:
         return list(await self.get(f"places/{level}", parentId=parent_id) or [])
 

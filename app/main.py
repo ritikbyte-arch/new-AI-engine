@@ -15,10 +15,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, SecretStr, StringConstraints
 
+from app.agents.invoice_reader import media_type
 from app.core import telemetry
 from app.core.security import Identity, InvalidToken, verify_token
 from app.core.settings import Settings, get_settings
 from app.forms.module import modules
+from app.orchestration.invoice_turn import MAX_BYTES as MAX_INVOICE_BYTES
 from app.orchestration.orchestrator import Orchestrator
 from app.orchestration.orchestrator import Request as TurnRequest
 from app.orchestration.state import MemoryStore, RedisStore, Store, redis_client
@@ -64,11 +66,12 @@ class FeedbackBody(BaseModel):
 
 
 class ProviderBody(BaseModel):
-    action: Literal["list", "save", "use", "test", "remove", "limits"]
+    action: Literal["list", "save", "use", "test", "remove", "limits", "invoice"]
     provider: Literal["", "anthropic", "openai", "groq", "nvidia", "gemini", "local"] = ""
     model: str = Field(default="", max_length=120)
     base_url: str = Field(default="", alias="baseUrl", max_length=200)
     api_key: SecretStr = Field(default=SecretStr(""), alias="apiKey", max_length=400)
+    invoice_on: bool = Field(default=False, alias="invoiceOn")
     user_daily_tokens: int = Field(default=0, alias="userDailyTokens")
     tenant_daily_tokens: int = Field(default=0, alias="tenantDailyTokens")
 
@@ -219,6 +222,19 @@ def create_app(
         await voice_audit(request, who, {"op": "transcribe", "seconds": round(seconds, 1), "language": spoken})
         return {"text": text, "language": spoken}
 
+    @app.post("/v1/invoice", response_model=None)
+    async def invoice(who: Who, request: Request) -> Response | JSONResponse:
+        """One supplier invoice (photo or PDF, up to 8 MB) read and put on the Stock Receiving screen. Never saved."""
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > MAX_INVOICE_BYTES:
+                return voice_error(413, "REQUEST_TOO_LARGE")
+        engine: Orchestrator = request.app.state.orchestrator
+        reply = await engine.handle_invoice(who, bytes(data), media_type(bytes(data)))
+        return Response(reply.model_dump_json(by_alias=True), media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+
     @app.post("/v1/speak", response_model=None)
     async def speak(body: SpeakBody, who: Who, request: Request) -> Response | JSONResponse:
         """A reply as speech. Text that holds patient identifiers is refused: the browser reads it with its own voice."""
@@ -283,6 +299,7 @@ def create_app(
             if (chosen := engine.providers.active(who.hosp_id))
             else approved(settings, who.hosp_id),
             "modules": [{"key": m.key, "title": m.screen_title} for m in modules().values()],
+            "invoice": dict(zip(("on", "model"), engine.providers.invoice(who.hosp_id), strict=True)),
         }
 
     @app.post("/v1/admin/providers")
@@ -301,6 +318,8 @@ def create_app(
                 saved.save(hosp, body.provider, body.model, body.api_key.get_secret_value(), body.base_url)
             elif body.action == "use":
                 saved.use(hosp, body.provider)
+            elif body.action == "invoice":
+                saved.set_invoice(hosp, body.invoice_on, body.model)
             elif body.action == "remove":
                 saved.remove(hosp, body.provider)
             elif body.action == "test":
@@ -325,7 +344,8 @@ def create_app(
         today = f"{datetime.now(UTC).date().isoformat()}:{hosp}"  # the same key the orchestrator counts in
         used = await engine.store.add_usage(today, 0)
         limits = {"user": user_limit, "tenant": tenant_limit, "usedToday": used}
-        return {**result, "providers": saved.listing(hosp), "limits": limits}
+        on, reader = saved.invoice(hosp)
+        return {**result, "providers": saved.listing(hosp), "limits": limits, "invoice": {"on": on, "model": reader}}
 
     @app.get("/v1/admin/usage")
     async def usage(

@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+5 0 obj
+<< /Length 525 >>
+stream
+BT /F1 9 Tf 30 800 Td 13 TL
+(SHARMA MEDICALS  GSTIN 09AAAAA0000A1Z5) '
+(GST INVOICE  Invoice No: SM/26-27/0454  Date: 22/12/2026) '
+(M/s TEST HOSPITAL STORE) '
+() '
+(Sn Product              HSN      Pack  Qty Free Batch   Exp   MRP    Rate   Dis% GST%  Amount) '
+(1  ACILOC 150MG TAB     30049099 10'T  20       AC2601  06/28 45.00  32.00  5.00 5.00 638.40) '
+(2  ABHOPE 50MG INJ      30049099 1VIAL 12  5+1  AB77X   03/28 950.00 800.00 5.00 5.00 7980.00) '
+() '
+(Total 8618.40   Round off -0.40) '
+(GRAND TOTAL 8618.00) '
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000309 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+885
+%%EOF

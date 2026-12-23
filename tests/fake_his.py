@@ -23,6 +23,24 @@ PLACES: dict[str, dict[int, list[dict[str, Any]]]] = {
 }
 
 
+# the lists of the Medical Store Item Master screen (HIS lookups/{kind}); subSubGroup is keyed by its sub group
+ITEM_LOOKUPS: dict[str, Any] = {
+    "subGroup": [{"id": 11, "name": "Tablets"}, {"id": 12, "name": "Syrups"}],
+    "subSubGroup": {
+        11: [{"id": 111, "name": "Analgesic"}, {"id": 112, "name": "Antibiotic"}],
+        12: [{"id": 121, "name": "Cough"}],
+    },
+    "salt": [{"id": 31, "name": "Paracetamol"}, {"id": 32, "name": "Amoxicillin"}],
+    "manufacturer": [
+        {"id": 21, "name": "Cipla"}, {"id": 22, "name": "Sun Pharma"},
+        {"id": 23, "name": "Alkem Laboratories"}, {"id": 24, "name": "Alkem Pharma"},
+    ],
+    "dosageForm": [{"id": 41, "name": "Tablet"}, {"id": 42, "name": "Capsule"}],
+    "drugCategory": [{"id": 61, "name": "Antibiotic"}],
+    "purchaseUnit": [{"id": 51, "name": "Strip"}, {"id": 52, "name": "Box"}],
+}
+
+
 def gstin(prefix: str = "08ABCDE1234F1Z") -> str:
     return prefix + gstin_check_digit(prefix)
 
@@ -99,6 +117,10 @@ class FakeHis:
         self.bodies: dict[str, str] = {}
         self.admission_problems: list[str] = []
         self.opd_problems: list[str] = []
+        self.receipt_problems: list[str] = []  # item names named here are not found
+        self.receipt_duplicates: list[dict[str, object]] = []  # earlier GRNs of this vendor and bill number
+        self.receipt_gst: float | None = None  # the Item Master GST rate of every matched item
+        self.receipt_vendor_missing = False  # the vendor on the bill is not in Vendor Master
         self.admission_rooms: dict[str, Any] = {}  # what HIS adds when the room type was not resolved
         self.datasets_extra: list[dict[str, Any]] = []
         self.reports: list[dict[str, Any] | None] = []  # per call; None means the default report
@@ -169,13 +191,20 @@ class FakeHis:
                 "problems": [],
             }
         elif path == "purchase/receivingDraft":
+            self.bodies[path] = request.content.decode()
             body = json.loads(request.content)
             data = {
-                "vendorId": 102 if body.get("vendor") else 0,
-                "vendorName": "Sharma Medicals" if body.get("vendor") else "",
+                "vendorId": 102 if body.get("vendor") and not self.receipt_vendor_missing else 0,
+                "vendorName": "Sharma Medicals" if body.get("vendor") and not self.receipt_vendor_missing else "",
                 "lines": [{"itemId": 501 + i, "itemName": "DOLO 650MG TAB" if i == 0 else f"ITEM {i}",
-                           "expirable": 1, "lastRate": 21.5, "lastMrp": 30} for i, _ in enumerate(body["items"])],
-                "problems": [],
+                           "expirable": 1, "lastRate": 21.5, "lastMrp": 30, "gstPer": self.receipt_gst} for i, x in enumerate(body["items"])
+                          if not any(x["name"] in p for p in self.receipt_problems)],
+                "problems": [
+                    *([f'No vendor called "{body["vendor"]}".'] if self.receipt_vendor_missing and body.get("vendor") else []),
+                    *(self.receipt_problems if any(
+                        x["name"] in p for x in body["items"] for p in self.receipt_problems) else []),
+                ],
+                "duplicates": self.receipt_duplicates,
             }
         elif path == "opd/billDraft":
             body = json.loads(request.content)
@@ -198,6 +227,12 @@ class FakeHis:
             }
         elif path == "branches":
             data = BRANCHES
+        elif path.startswith("lookups/"):
+            kind = path.split("/")[1]
+            if kind not in ITEM_LOOKUPS:
+                return httpx.Response(404, json={"result": False, "message": "Unknown list."})
+            rows = ITEM_LOOKUPS[kind]
+            data = rows.get(int(request.url.params.get("parentId", 0)), []) if isinstance(rows, dict) else rows
         elif path.startswith("places/"):
             parent = int(request.url.params.get("parentId", 0))
             data = PLACES[path.split("/")[1]].get(parent, [])

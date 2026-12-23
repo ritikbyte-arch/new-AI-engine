@@ -28,7 +28,8 @@ def _plain(name: str) -> str:
 
 
 # what the screen calls a field ("Drug Licence No.") -> the argument it goes in ("dlno")
-_BY_LABEL = {_plain(f.label): f.key for m in modules().values() for f in m.fields}
+_BY_LABEL = {_plain(f.label): f.arg or f.key for m in modules().values() for f in m.fields}
+_YES_NO = {f.key for m in modules().values() for f in m.fields if f.check == "yesno"}
 
 
 class _Fields(BaseModel):
@@ -48,7 +49,10 @@ class _Fields(BaseModel):
 
 def _model(name: str, args: list[str]) -> type[BaseModel]:
     # a fixed list in the schema, or the model guesses codes for it ("N", "false")
-    types = {a: (Literal["Active", "Inactive"] if a == "isActive" else str) for a in args}
+    types = {
+        a: (Literal["Active", "Inactive"] if a == "isActive" else Literal["Yes", "No"] if a in _YES_NO else str)
+        for a in args
+    }
     model: type[BaseModel] = create_model(
         name, __base__=_Fields, **{a: (t | None, None) for a, t in types.items()}
     )  # type: ignore[call-overload]
@@ -105,6 +109,8 @@ async def fill(turn: Turn, fields: BaseModel) -> str:
     if _city_copied_from_address(turn, draft, data):
         del data["city"]
     changed, problems = form.set_simple_fields(draft, data)
+    picked, not_picked = await form.set_lookups(draft, data, turn.his)
+    changed, problems = changed + picked, problems + not_picked
     if "branches" in data and draft.spec.has("mappingBranch"):
         found = await form.set_branches(draft, data["branches"], turn.his, turn.identity.branch_id)
         problems += found
@@ -462,7 +468,7 @@ def _tools(module: Module) -> list[Callable[..., Any]]:
         return_annotation=str,
     )
     change_tool.__annotations__ = {**types, "return": str}
-    return [new_tool, change_tool, open_tool]
+    return [new_tool, open_tool] if module.create_only else [new_tool, change_tool, open_tool]
 
 
 def tools() -> list[Callable[..., Any]]:

@@ -104,7 +104,7 @@ async def main() -> int:
             assert chosen, "Choose a model on AI Admin first"
             factory = lambda hosp: build_model(settings, hosp, chosen=chosen)  # noqa: B023
         engine = Orchestrator(settings, MemoryStore(), audit, http, factory)
-        every = [f"{m}.{right}" for m in ("vendor", "manufacturer", "rack") for right in ("read", "create", "update")]
+        every = [f"{m}.{right}" for m in ("vendor", "manufacturer", "rack", "item") for right in ("read", "create", "update")]
         every += ["purchaseOrder.read", "itemStock.read", "pharmacySale.read", "lowStock.read", "purchaseOrder.create",
                   "purchaseRequest.create", "purchaseRequest.read",
                   "stockReceiving.create", "stockReceiving.read",

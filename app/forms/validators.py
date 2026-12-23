@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 
 _GST_STATES = set(range(1, 39)) | {97, 99}
 _CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -83,3 +84,46 @@ def text(raw: str, limit: int, label: str) -> Check:
     if len(value) > limit:
         return Check(False, message=f"{label} can have at most {limit} characters.")
     return Check(True, value)
+
+
+def yes_no(raw: str) -> Check:
+    word = raw.strip().lower()
+    if word in {"yes", "y", "haan", "han", "ha", "1", "true", "हाँ", "हां"}:
+        return Check(True, "1")
+    if word in {"no", "n", "nahi", "nahin", "na", "0", "false", "नहीं"}:
+        return Check(True, "0")
+    return Check(False, message="This is a Yes or No field.")
+
+
+def gst_percent(raw: str) -> Check:
+    """12, "12%", "2.50": a percentage of 0 to 100 with at most two decimals, written without trailing zeros."""
+    word = raw.strip().rstrip("%").strip()
+    if re.fullmatch(r"\d{1,3}(\.\d{1,2})?", word) and Decimal(word) <= 100:
+        return Check(True, format(Decimal(word).normalize(), "f"))
+    return Check(False, message="GST is a percentage from 0 to 100 with at most 2 decimals, e.g. 12.")
+
+
+def packing(raw: str) -> Check:
+    value = raw.strip()
+    if value.isascii() and value.isdigit() and 1 <= int(value) <= 99999:
+        return Check(True, str(int(value)))
+    return Check(False, message="Packing / Conversion Factor must be a whole number from 1 to 99999, e.g. 10.")
+
+
+def snomed(raw: str) -> Check:
+    value = raw.strip()
+    if value.isascii() and value.isdigit() and len(value) <= 20:
+        return Check(True, value)
+    return Check(False, message="SNOMED-CT Code can only have digits (at most 20).")
+
+
+def choice(raw: str, options: list[str], label: str) -> Check:
+    """One entry of a fixed list on the screen, however it was typed (case, a part of the name)."""
+    wanted = " ".join(raw.lower().split())
+    names = {" ".join(o.lower().split()): o for o in options}
+    if wanted in names:
+        return Check(True, names[wanted])
+    near = [o for o in options if wanted and wanted in " ".join(o.lower().split())]
+    if len(near) == 1:
+        return Check(True, near[0])
+    return Check(False, message=f"{label} must be one of: {', '.join(options)}.")

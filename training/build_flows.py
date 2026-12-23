@@ -62,7 +62,8 @@ async def _record(case: dict[str, Any], key: str, audit: Audit) -> tuple[dict[st
                         provider_store_file=ROOT / ".data" / "no-saved-provider.json")
     engine = Orchestrator(settings, MemoryStore(), audit, http,
                           lambda _hosp: RecordingModel(FunctionModel(answer), log))
-    who = Identity("training", 1, 1, 1, 1, "v1", frozenset(CAPS), key)
+    # a case may say which rights the user has (a refusal needs one who lacks them)
+    who = Identity("training", 1, 1, 1, 1, "v1", frozenset(case.get("caps", CAPS)), key)
     replies, tools = [], []
     try:
         for text, steps in zip(case["turns"], case["steps"], strict=True):
@@ -89,6 +90,7 @@ async def main() -> int:
     parser.add_argument("--exclude", type=Path, default=None)
     parser.add_argument("--external", type=Path, default=None, help="folder of an outside question set (training/external.py)")
     parser.add_argument("--heldout-out", type=Path, default=None, help="write the outside set's test questions here")
+    parser.add_argument("--only", default="", help="build only the scenarios whose id starts with this, e.g. flow-item-")
     args = parser.parse_args()
     held = golden() + (json.loads(args.exclude.read_text(encoding="utf-8")) if args.exclude else [])
     taken = {turn.strip().lower() for c in held if not c.get("id", "").startswith("fix-") for turn in c["turns"]}
@@ -100,6 +102,8 @@ async def main() -> int:
     if args.external and args.heldout_out:
         args.heldout_out.write_text(json.dumps(external.held_out(args.external), ensure_ascii=False, indent=1), encoding="utf-8")
     for index, case in enumerate([*cases(), *extra]):
+        if not case["id"].startswith(args.only):
+            continue
         if not case["id"].startswith("fix-") and case["turns"][-1].strip().lower() in taken:
             skipped += 1
             continue
