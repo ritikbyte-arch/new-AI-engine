@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING
 
 import httpx
 from pydantic_ai.exceptions import AgentRunError
+from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
-from app.agents import invoice_image, invoice_reader, invoice_receiving
+from app.agents import invoice_image, invoice_ocr, invoice_reader, invoice_receiving
 from app.agents.context import Turn
 from app.core.security import Identity
 from app.privacy.masking import Masker
@@ -44,6 +45,12 @@ _TEXT = {
         "en": "I could not read the invoice just now. Try again in a minute, or type the items.",
         "hinglish": "Invoice abhi padh nahi paya. Thodi der mein dobara try kijiye, ya items type kijiye.",
     },
+    "pdf_local": {
+        "en": "The local reader takes a photo of the invoice (JPG, PNG, WebP), not a PDF. Send a photo, or ask your "
+        "administrator to switch the invoice reader to Claude in AI Admin.",
+        "hinglish": "Local reader invoice ki photo (JPG, PNG, WebP) padhta hai, PDF nahi. Photo bhejiye, ya "
+        "administrator se AI Admin mein reader Claude par karwaiye.",
+    },
     "denied": {"en": "Your role cannot receive stock.", "hinglish": "Aapke role mein iska access nahi hai."},
     "down": {
         "en": "HIS data cannot be loaded right now. Try again shortly.",
@@ -52,14 +59,25 @@ _TEXT = {
 }
 
 
+async def read_with_local_ocr(
+    http: httpx.AsyncClient, model_url: str, key: str, model: Model, data: bytes
+) -> invoice_reader.Invoice:
+    """The picture is read on the hospital's own model server; only the text it copied goes to the text model."""
+    return await invoice_reader.read_invoice_text(model, await invoice_ocr.read_text(http, model_url, key, data))
+
+
 async def read_with_saved_key(engine: "Orchestrator", hosp_id: int, data: bytes, media: str) -> invoice_reader.Invoice:
     chosen = engine.providers.get(hosp_id, "anthropic")
     if chosen is None or not chosen.key:
         raise HisError("Save an Anthropic API key in AI Admin first.")
     _, model = engine.providers.invoice(hosp_id)
-    return await invoice_reader.read_invoice(
-        AnthropicModel(model, provider=AnthropicProvider(api_key=chosen.key)), data, media
-    )
+    claude = AnthropicModel(model, provider=AnthropicProvider(api_key=chosen.key))
+    if engine.providers.invoice_source(hosp_id) != "local":
+        return await invoice_reader.read_invoice(claude, data, media)
+    local = engine.providers.get(hosp_id, "local")
+    if local is None or not local.base_url or not local.key:
+        raise HisError("Save the local model in AI Admin first.")
+    return await read_with_local_ocr(engine.http, local.base_url, local.key, claude, data)
 
 
 async def handle(engine: "Orchestrator", identity: Identity, data: bytes, media: str) -> s.AssistantReply:
@@ -71,7 +89,8 @@ async def handle(engine: "Orchestrator", identity: Identity, data: bytes, media:
         identity, HisClient(engine.http, engine.breaker, identity.token, correlation), engine.settings, state,
         Masker(state.mask_table, engine.settings.mask_identifiers),
     )
-    counts: dict[str, object] = {"op": "invoice", "bytes": len(data), "media": media, "model": model}
+    source = engine.providers.invoice_source(identity.hosp_id)
+    counts: dict[str, object] = {"op": "invoice", "bytes": len(data), "media": media, "model": model, "reader": source}
     scope: s.Scope = "supported"
     if not engine.settings.enabled:
         text, scope = "AI assistant is switched off by the administrator.", "temporary_failure"
@@ -81,6 +100,8 @@ async def handle(engine: "Orchestrator", identity: Identity, data: bytes, media:
         text, scope = _TEXT["off"][lang], "not_integrated"
     elif not data or len(data) > MAX_BYTES or invoice_reader.media_type(data) != media or not media:
         text = _TEXT["bad"][lang]
+    elif source == "local" and media == "application/pdf":
+        text = _TEXT["pdf_local"][lang]  # the local OCR reads pictures; a PDF is never sent to the cloud instead
     else:
         text = ""
         try:
@@ -99,7 +120,7 @@ async def handle(engine: "Orchestrator", identity: Identity, data: bytes, media:
             text, scope = _TEXT["down"][lang], "temporary_failure"
         except HisError as error:
             text = error.message
-        except (AgentRunError, ExceptionGroup, TimeoutError, httpx.HTTPError) as error:
+        except (AgentRunError, ExceptionGroup, TimeoutError, httpx.HTTPError, invoice_ocr.OcrFailed) as error:
             log.warning("invoice %s failed: %s", correlation, type(error).__name__)
             counts["error"] = type(error).__name__
             text, scope = _TEXT["busy"][lang], "temporary_failure"

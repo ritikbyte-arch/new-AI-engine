@@ -18,6 +18,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -78,6 +79,11 @@ def make_model() -> None:
     print("model:", NAME, "from", files[-1])
 
 
+# extra routes a host adds next to the model's /v1/ calls (Modal adds /ocr); each takes the request body and returns
+# (status, content type, bytes). They sit behind the same key.
+EXTRA_ROUTES: dict[str, Callable[[bytes], tuple[int, str, bytes]]] = {}
+
+
 class Gate(BaseHTTPRequestHandler):
     """Passes only the OpenAI-style /v1/ calls, and only with the key: no pulling, copying or deleting models."""
 
@@ -91,9 +97,21 @@ class Gate(BaseHTTPRequestHandler):
         given = self.headers.get("Authorization", "")
         if not secrets.compare_digest(given.encode(), ("Bearer " + KEY).encode()):
             return self.send_error(401)
-        if not self.path.startswith("/v1/"):
+        extra = EXTRA_ROUTES.get(self.path)
+        if not extra and not self.path.startswith("/v1/"):
             return self.send_error(404)
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))) or None
+        if extra:
+            try:
+                status, kind, data = extra(body or b"")
+            except Exception:  # noqa: BLE001 - any failure of the picture or the model: answer 500, echo nothing back
+                status, kind, data = 500, "application/json", b'{"error":"read failed"}'
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         request = urllib.request.Request(
             OLLAMA + self.path, data=body, method=self.command, headers={"Content-Type": "application/json"}
         )

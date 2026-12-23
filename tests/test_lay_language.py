@@ -225,3 +225,19 @@ async def test_the_open_screen_tool_accepts_capitals_and_spaces(engine: Orchestr
     reply = await engine.handle(identity(), Request("mujhe wo jagah dikhao jahan OPD ka bill banta hai"))
 
     assert [(c.type, c.route) for c in reply.commands] == [("navigate", "opd-billing")]
+
+
+@pytest.mark.parametrize("message", [
+    "सप्लायर से Paracetamol के 20 पैक मंगवाने हैं",  # Hindi: the word was not matched, so no order tool was offered
+    "we need 20 packs of Paracetamol from the supplier",
+    "please order Paracetamol 20 packs",
+])
+def test_ordering_in_hindi_and_plain_english_also_offers_the_order_tools(message: str) -> None:
+    offered = needed(message, "dashboard", State())
+    assert offered and {"draft_purchase_order", "draft_purchase_request"} <= offered and "vendor" not in offered
+
+
+@pytest.mark.parametrize("message", ["नया मैन्युफैक्चरर Zenith Test Labs जोड़ो", "मैन्यूफैक्चरर मास्टर खोलो"])
+def test_hindi_spellings_of_manufacturer_offer_the_manufacturer_tools(message: str) -> None:
+    offered = needed(message, "dashboard", State())
+    assert offered and "manufacturer" in offered

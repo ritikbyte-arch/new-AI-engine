@@ -68,7 +68,7 @@ async def test_only_an_administrator_can_switch_the_reader_and_it_needs_a_saved_
         done = await client.post(
             "/v1/admin/providers", json={"action": "invoice", "invoiceOn": True, "model": "claude-sonnet-5-6"}
         )
-        assert done.json()["invoice"] == {"on": True, "model": "claude-sonnet-5-6"}
+        assert done.json()["invoice"] == {"on": True, "model": "claude-sonnet-5-6", "source": "claude"}
         assert "sk-ant" not in done.text
     async with client_for(engine) as client:  # a receiver is not an administrator
         assert (await client.post("/v1/admin/providers", json={"action": "invoice", "invoiceOn": False})).status_code == 403

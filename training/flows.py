@@ -637,10 +637,16 @@ def _front_desk() -> list[dict[str, Any]]:
 
 
 def cases() -> list[dict[str, Any]]:
-    from training.flows_item import cases as item_cases  # it builds on this file's helpers, so import it late
+    from training.flows_forms import cases as form_cases
+    from training.flows_invoice import cases as invoice_cases
+    from training.flows_item import (
+        cases as item_cases,  # they build on this file's helpers, so import them late
+    )
+    from training.flows_lay import cases as lay_cases
+    from training.flows_v41 import cases as v41_cases
 
     return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_open_screens(), *_invoices(), *_noted(),
-            *item_cases()]
+            *item_cases(), *lay_cases(), *invoice_cases(), *form_cases(), *v41_cases()]
 
 
 def seeds() -> list[dict[str, Any]]:

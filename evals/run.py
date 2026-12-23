@@ -19,7 +19,7 @@ from app.orchestration.orchestrator import HINGLISH, Orchestrator, Request
 from app.orchestration.state import MemoryStore
 from app.persistence.audit import Audit
 from app.providers.models import build_model
-from app.providers.store import ProviderStore
+from app.providers.store import Chosen, ProviderStore
 from tests.fake_his import FakeHis, gstin
 from training.seeds import names_approval
 from training.world import World
@@ -71,6 +71,7 @@ async def main() -> int:
     parser.add_argument("--only", default="")
     parser.add_argument("--cases", default="", help="a JSON list of cases to use instead of evals/golden")
     parser.add_argument("--dump", default="", help="write every reply (question, tools, text) to this JSON file")
+    parser.add_argument("--local", default="", help="with --provider saved: test the local model at this localhost address (its key and model name come from AI Admin's local entry) instead of the active one")
     parser.add_argument("--pause", type=float, default=8.0, help="seconds between turns (free-tier limits)")
     args = parser.parse_args()
     settings = Settings(
@@ -92,7 +93,7 @@ async def main() -> int:
     everything: list[dict[str, Any]] = []
     for case in cases:
         # the hospital approves patient reports for one model; the cases say whether this model is it
-        approved = args.provider if args.provider != "saved" else ProviderStore(
+        approved = "local" if args.local else args.provider if args.provider != "saved" else ProviderStore(
             settings.provider_store_file, settings.provider_store_key_file).active(1).provider  # type: ignore[union-attr]
         his = World(approved_for=approved if case.get("approved") else "") if case.get("patient") else World() if case.get("world") else FakeHis()
         his.fail = 503 if case.get("his_down") else 0
@@ -100,13 +101,18 @@ async def main() -> int:
         # "saved" tests the model chosen on AI Admin for hospital 1, with the key stored there
         factory = None
         if args.provider == "saved":
-            chosen = ProviderStore(settings.provider_store_file, settings.provider_store_key_file).active(1)
+            store = ProviderStore(settings.provider_store_file, settings.provider_store_key_file)
+            chosen = store.active(1)
+            if args.local:
+                saved = store.get(1, "local")
+                assert saved, "Save a local model on AI Admin first"
+                chosen = Chosen("local", saved.model, saved.key, args.local)
             assert chosen, "Choose a model on AI Admin first"
             factory = lambda hosp: build_model(settings, hosp, chosen=chosen)  # noqa: B023
         engine = Orchestrator(settings, MemoryStore(), audit, http, factory)
         every = [f"{m}.{right}" for m in ("vendor", "manufacturer", "rack", "item") for right in ("read", "create", "update")]
         every += ["purchaseOrder.read", "itemStock.read", "pharmacySale.read", "lowStock.read", "purchaseOrder.create",
-                  "purchaseRequest.create", "purchaseRequest.read",
+                  "purchaseRequest.create", "purchaseRequest.read", "todayActivity.read", "availableBeds.read",
                   "stockReceiving.create", "stockReceiving.read",
                   "patientRegistration.create", "opdBilling.create", "ipdBilling.create", "ipdAdmission.create", "ipdDischarge.fill", "radiologyReport.create",
                   "admittedPatient.read", "opdPatient.read", "labTest.read", "ipdBill.read"]

@@ -15,7 +15,7 @@ import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT = 11500
+PORT = int(os.environ.get("HIS_BRIDGE_PORT", "11500"))  # a second model is tested on another port
 PASSED_ON = ("Authorization", "Content-Type", "Accept")
 # Modal stops the GPU after 5 idle minutes and a cold start takes about 2.5 minutes, so a request every 4 minutes
 # keeps it ready. The GPU is billed while it is up: HIS_KEEP_WARM_HOURS="8-21" (local hours, default) limits that,

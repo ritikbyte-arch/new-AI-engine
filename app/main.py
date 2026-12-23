@@ -28,7 +28,7 @@ from app.persistence.audit import Audit
 from app.privacy.masking import Masker
 from app.providers.check import test_provider
 from app.providers.models import approved
-from app.providers.store import BadProvider
+from app.providers.store import BadProvider, ProviderStore
 from app.speech.sarvam import (
     MAX_AUDIO_BYTES,
     MAX_SPEAK_CHARS,
@@ -59,6 +59,11 @@ class ChatBody(BaseModel):
     acks: list[Ack] = Field(default_factory=list, max_length=20)
 
 
+def invoice_setting(saved: ProviderStore, hosp_id: int) -> dict[str, object]:
+    on, model = saved.invoice(hosp_id)
+    return {"on": on, "model": model, "source": saved.invoice_source(hosp_id)}
+
+
 class FeedbackBody(BaseModel):
     rating: Literal["up", "down"]
     question: str = Field(default="", max_length=300)
@@ -72,6 +77,7 @@ class ProviderBody(BaseModel):
     base_url: str = Field(default="", alias="baseUrl", max_length=200)
     api_key: SecretStr = Field(default=SecretStr(""), alias="apiKey", max_length=400)
     invoice_on: bool = Field(default=False, alias="invoiceOn")
+    invoice_source: Literal["claude", "local"] = Field(default="claude", alias="invoiceSource")
     user_daily_tokens: int = Field(default=0, alias="userDailyTokens")
     tenant_daily_tokens: int = Field(default=0, alias="tenantDailyTokens")
 
@@ -299,7 +305,7 @@ def create_app(
             if (chosen := engine.providers.active(who.hosp_id))
             else approved(settings, who.hosp_id),
             "modules": [{"key": m.key, "title": m.screen_title} for m in modules().values()],
-            "invoice": dict(zip(("on", "model"), engine.providers.invoice(who.hosp_id), strict=True)),
+            "invoice": invoice_setting(engine.providers, who.hosp_id),
         }
 
     @app.post("/v1/admin/providers")
@@ -319,7 +325,7 @@ def create_app(
             elif body.action == "use":
                 saved.use(hosp, body.provider)
             elif body.action == "invoice":
-                saved.set_invoice(hosp, body.invoice_on, body.model)
+                saved.set_invoice(hosp, body.invoice_on, body.model, body.invoice_source)
             elif body.action == "remove":
                 saved.remove(hosp, body.provider)
             elif body.action == "test":
@@ -344,8 +350,7 @@ def create_app(
         today = f"{datetime.now(UTC).date().isoformat()}:{hosp}"  # the same key the orchestrator counts in
         used = await engine.store.add_usage(today, 0)
         limits = {"user": user_limit, "tenant": tenant_limit, "usedToday": used}
-        on, reader = saved.invoice(hosp)
-        return {**result, "providers": saved.listing(hosp), "limits": limits, "invoice": {"on": on, "model": reader}}
+        return {**result, "providers": saved.listing(hosp), "limits": limits, "invoice": invoice_setting(saved, hosp)}
 
     @app.get("/v1/admin/usage")
     async def usage(

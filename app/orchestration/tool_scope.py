@@ -15,7 +15,7 @@ ALWAYS = {"decline", "mark_not_integrated", "search_help", "request_save", "canc
 
 _WORDS: list[tuple[str, tuple[str, ...]]] = [
     (r"vendor|supplier|वेंडर|सप्लायर", ("vendor",)),
-    (r"manufactur|\bmfg\b|निर्माता|कंपनी", ("manufacturer",)),
+    (r"manufactur|\bmfg\b|निर्माता|कंपनी|मैन्यु?ू?फैक्चर|मैन्यूफै", ("manufacturer",)),
     (r"purchase order|\bpo\b|\border|ऑर्डर", ("draft_purchase_order", "run_report")),
     (r"request|demand|indent|डिमांड|रिक्वेस्ट", ("draft_purchase_request", "run_report")),
     (r"\bgrn\b|receiv|\baaya\b|\baaye\b|invoice|challan|deliver|bhej diye|\bentry\b|रिसीव", ("draft_stock_receiving", "run_report")),
@@ -40,7 +40,11 @@ _SUPPLIER_BILL = re.compile(r"\binv[-\s]?\w*\d|\bbatch\b|\bexpiry\b|\bmrp\b|\bch
 _TYPED_RECEIVE = re.compile(r"\bre?cie?ve|\brecv|\baa?ya\b|\baa?ye\b|\bgrn\b", re.IGNORECASE)
 
 
-_ORDERING = re.compile(r"\bmangw\w*|\bmangv\w*|\bmanga\w*|\border\s+(?:dena|do|karna|karni)\b", re.IGNORECASE)
+_ORDERING = re.compile(
+    r"\bmangw\w*|\bmangv\w*|\bmanga\w*|\border\s+(?:dena|do|karna|karni)\b"
+    r"|मंगव\w*|मंगा\w*|मँगव\w*"  # Hindi "mangwana"
+    r"|\bneed\s+\d+\s+(?:packs?|strips?|boxes)\b|\border\s+\S+(?:\s+\S+)?\s+\d+\s+(?:packs?|strips?|boxes)\b",  # plain English
+    re.IGNORECASE)
 _NEW_VENDOR = re.compile(r"(?:\bnaya|\bnaye|\bnayi|\bnew)\s+(?:vendor|supplier)|vendor\s+add", re.IGNORECASE)
 
 
