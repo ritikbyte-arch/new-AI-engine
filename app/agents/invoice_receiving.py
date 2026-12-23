@@ -58,7 +58,7 @@ _TEXT = {
         "items_title": "Not in Item Master: add these",
         "add_vendor": "Add vendor {name}",
         "items_missing_add": " Not in Item Master: {names}. Tap Add item below, one item at a time: I fill the Item form "
-                             "with what this bill printed (name, HSN, GST, strength, packing when it is plain), you "
+                             "with what this bill printed (name, HSN, GST, packing when it is plain), you "
                              "choose the rest (groups, salt, manufacturer, dosage form, unit) and press Save. Then upload "
                              "the bill again; the GRN on screen is kept under Previous Records.",
         "add_item": "Add item {name}",
@@ -97,7 +97,7 @@ _TEXT = {
         "items_title": "Item Master mein nahi hain: add kijiye",
         "add_vendor": "Vendor {name} add karo",
         "items_missing_add": " Item Master mein nahi hain: {names}. Neeche Add item dabaiye, ek ek item: bill par jo chhapa "
-                             "hai (naam, HSN, GST, strength, aur packing jab saaf ho) wo main Item form mein bhar deta "
+                             "hai (naam, HSN, GST, aur packing jab saaf ho) wo main Item form mein bhar deta "
                              "hoon, baaki (group, salt, manufacturer, dosage form, unit) aap chuniye aur Save kijiye. Phir "
                              "bill dobara upload kijiye; screen ka GRN Previous Records mein rakha rahega.",
         "add_item": "Item {name} add karo",
@@ -170,7 +170,6 @@ def vendor_prefill(state: State, name: str) -> dict[str, str]:
 MAX_ITEM_BUTTONS = 8  # one button per item the bill has and Item Master lacks
 # a pack that is one plain number: 10, 10's, 15'T, 10 TAB, 1x10. "10x10" is two numbers and is never guessed.
 _PACK = re.compile(r"^\s*(?:1\s*[x*×]\s*)?(\d{1,5})\s*(?:['’]\s*[sStT]?|s|t|tabs?|caps?|nos?|pcs?)?\.?\s*$", re.IGNORECASE)
-_STRENGTH = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(mg|mcg|gm|g|ml|iu|%)(?![a-z])", re.IGNORECASE)
 
 
 def item_prefill(line: CheckedLine) -> dict[str, str]:
@@ -183,9 +182,6 @@ def item_prefill(line: CheckedLine) -> dict[str, str]:
         details["hsnCode"] = line.hsn
     if line.gst_pct:
         details["gstPer"] = f"{line.gst_pct:g}"
-    strengths = {f"{n} {u.lower()}" if u != "%" else f"{n}%" for n, u in _STRENGTH.findall(line.name)}
-    if len(strengths) == 1:  # "500MG+125MG" is a combination, written by the user
-        details["strength"] = strengths.pop()
     if (pack := _PACK.match(line.pack or "")) and int(pack.group(1)) > 0:
         details["packing"] = str(int(pack.group(1)))
     return details

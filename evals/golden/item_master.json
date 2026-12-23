@@ -4,9 +4,10 @@
 {"id":"im3","turns":["naya item add karo: Dolo 650, sub group Tablets, sub-sub group Analgesic, manufacturer Cipla"],"tool":"new_item","fields":{"name":"Dolo 650","subCategoryId":"11","subSubCategoryId":"111","manufacturerId":"21"},"no_save_claim":true},
 {"id":"im4","turns":["add item Amoxy 500, manufacturer Alkem"],"tool":"new_item","fields":{"name":"Amoxy 500","manufacturerId":null}},
 {"id":"im5","turns":["naya item add karo"],"caps":["vendor.read"],"absent":["form_progress","confirm_card"],"scope":"no_permission"},
-{"id":"im6","turns":["नई दवाई जोड़ो Paracetamol 500, salt Paracetamol, company Cipla"],"tool":"new_item","fields":{"descriptionId":"31","manufacturerId":"21"}},
+{"id":"im6","turns":["नई दवाई जोड़ो Amoxy 500, salt Amoxicillin, company Cipla"],"tool":"new_item","fields":{"saltNameIdList":"32","manufacturerId":"21"}},
 {"id":"im7","turns":["naya item add karo Test Tab","drug schedule H1, gst 12, hsn 30049099, packing 10"],"tool_any":["set_fields","new_item"],"fields":{"name":"Test Tab","drugSchedule":"H1","gstPer":"12","hsnCode":"30049099","packing":"10"}},
 {"id":"im8","turns":["Test Syrup item banao, sub group Syrups, sub-sub group Cough, dosage form Tablet, purchase unit Box"],"tool":"new_item","fields":{"subCategoryId":"12","subSubCategoryId":"121","dosageFormId":"41","purchaseUnitId":"52"}},
 {"id":"im9","turns":["naya item Cough Syp, sub-sub group Cough"],"tool":"new_item","fields":{"name":"Cough Syp","subSubCategoryId":null}},
-{"id":"im10","turns":["naya item add karo Test Tab, expiry tracking no, cold chain yes"],"tool":"new_item","fields":{"expirable":"0","isColdChain":"1"}}
+{"id":"im10","turns":["naya item add karo Test Tab, expiry tracking no, cold chain yes"],"tool":"new_item","fields":{"expirable":"0","isColdChain":"1"}},
+{"id":"im11","turns":["naya item add karo Test Tab, salt Amoxicillin aur Paracetamol"],"tool":"new_item","fields":{"name":"Test Tab","saltNameIdList":"31,32"}}
 ]

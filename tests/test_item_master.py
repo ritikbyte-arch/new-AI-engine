@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from app.agents import action_agent, data_agent
 from app.forms.module import modules
 from app.orchestration import tool_scope
@@ -10,7 +12,7 @@ from app.orchestration.state import State
 from app.responses import schemas as s
 from tests import test_invoice as inv
 from tests.conftest import Script, identity
-from tests.fake_his import FakeHis
+from tests.fake_his import ITEM_LOOKUPS, FakeHis
 from tests.test_flow import of
 
 ITEM = frozenset({"item.read", "item.create", "item.update"})
@@ -58,7 +60,7 @@ async def test_a_new_item_is_filled_by_name_over_the_lists_of_the_screen(
     patch = patch_of(reply)
     assert patch.form_id == "storeItemMasterForm"
     assert next(c for c in reply.commands if c.type == "navigate").route == "store-item-master"
-    assert (patch.values["subCategoryId"], patch.values["subSubCategoryId"], patch.values["descriptionId"]) == ("11", "111", "31")
+    assert (patch.values["subCategoryId"], patch.values["subSubCategoryId"], patch.values["saltNameIdList"]) == ("11", "111", "31")
     assert (patch.values["manufacturerId"], patch.values["dosageFormId"], patch.values["purchaseUnitId"]) == ("21", "41", "51")
     assert patch.labels["manufacturerId"] == "Cipla" and patch.labels["subSubCategoryId"] == "Analgesic"
     assert (patch.values["name"], patch.values["packing"], patch.values["gstPer"]) == ("Test Tab 650", "10", "12")
@@ -135,6 +137,43 @@ async def test_gst_is_taken_as_a_percentage_with_or_without_the_sign(engine: Orc
 async def test_the_words_of_the_request_are_not_taken_as_the_item_name(engine: Orchestrator, script: Script) -> None:
     reply = await fill(engine, script, {"name": "naya item", "manufacturer": "cipla"})
     assert "name" not in patch_of(reply).values
+
+
+# ---- several salts; the strength is part of the salt ----
+
+@pytest.fixture
+def strengths(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HIS names a salt with its strength, so one salt can be listed twice."""
+    monkeypatch.setitem(ITEM_LOOKUPS, "salt", [
+        {"id": 31, "name": "Paracetamol 500 mg"}, {"id": 32, "name": "Amoxicillin"},
+        {"id": 33, "name": "Paracetamol 650 mg"}, {"id": 34, "name": "Caffeine 30 mg"},
+    ])
+
+@pytest.mark.usefixtures("strengths")
+async def test_several_salts_are_taken_together_in_id_order(engine: Orchestrator, script: Script) -> None:
+    reply = await fill(engine, script, {"name": "Test Tab", "salt": "caffeine and amoxicillin"})
+    patch = patch_of(reply)
+    assert patch.values["saltNameIdList"] == "32,34"
+    assert patch.labels["saltNameIdList"] == "Amoxicillin + Caffeine 30 mg"
+
+
+@pytest.mark.usefixtures("strengths")
+async def test_the_strength_the_user_gave_picks_the_salt(engine: Orchestrator, script: Script) -> None:
+    reply = await fill(engine, script, {"name": "Test Tab", "salt": "paracetamol + caffeine", "strength": "650mg"})
+    assert patch_of(reply).values["saltNameIdList"] == "33,34"
+
+
+@pytest.mark.usefixtures("strengths")
+async def test_a_salt_with_several_strengths_is_asked_not_guessed(engine: Orchestrator, script: Script) -> None:
+    reply = await fill(engine, script, {"name": "Test Tab", "salt": "paracetamol"})
+    assert "saltNameIdList" not in patch_of(reply).values
+    assert "Paracetamol 500 mg" in reply.text and "Paracetamol 650 mg" in reply.text
+
+
+@pytest.mark.usefixtures("strengths")
+async def test_one_unknown_salt_leaves_the_whole_list_empty(engine: Orchestrator, script: Script) -> None:
+    reply = await fill(engine, script, {"name": "Test Tab", "salt": "caffeine, zedol"})
+    assert "saltNameIdList" not in patch_of(reply).values and "zedol" in reply.text
 
 
 # ---- saving goes through HIS's prepare, and only the user's Confirm writes ----
@@ -229,7 +268,7 @@ async def test_the_add_item_button_fills_the_form_with_what_the_bill_printed(eng
     draft = (await engine.store.load(who.scope_key)).draft
     assert draft is not None and draft.module == "item"
     assert draft.values["name"] == "NEWMED 500MG TAB" and draft.values["hsnCode"] == "30049099"
-    assert draft.values["gstPer"] == "12" and draft.values["strength"] == "500 mg"
+    assert draft.values["gstPer"] == "12" and "strength" not in draft.values
     assert "packing" not in draft.values  # 10x10 is two numbers: never guessed
     assert "Bill se bhara" in reply.text and "Sub Group" in reply.text
     assert patch_of(reply).form_id == "storeItemMasterForm"

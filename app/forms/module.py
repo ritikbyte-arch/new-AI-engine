@@ -19,6 +19,9 @@ class FieldSpec(BaseModel):
     lookup: str = ""
     arg: str = ""
     parent: str = ""  # the field whose chosen value this list depends on (sub-sub group <- sub group)
+    multiple: bool = False  # several entries of the list; the draft holds their ids as "3,7"
+    # a second argument that only narrows the list, never stored (a salt's strength is part of its name)
+    hint_arg: str = Field(default="", alias="hintArg")
     # a dropdown with a fixed list on the screen
     choices: list[str] = Field(default_factory=list)
 
@@ -53,6 +56,7 @@ class Module(BaseModel):
     def args(self) -> list[str]:
         """The argument names a tool takes for this module (ids become the names people say)."""
         plain = [f.arg or f.key for f in self.fields if f.key not in (*LOCATION_KEYS, "mappingBranch")]
+        plain += [f.hint_arg for f in self.fields if f.hint_arg]
         if self.has("mappingBranch"):
             plain.append("branches")
         if self.has("cityId"):

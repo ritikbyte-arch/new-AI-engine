@@ -1,5 +1,6 @@
 """The generic master form: draft, validation, branches and the location cascade."""
 
+import re
 import uuid
 from typing import Any
 
@@ -7,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.forms import validators as v
 from app.forms.matching import match, normalise
-from app.forms.module import LOCATION_KEYS, Module, modules
+from app.forms.module import LOCATION_KEYS, FieldSpec, Module, modules
 from app.tools.his_client import HisClient
 
 LEVELS = ("countries", "states", "districts", "cities")
@@ -72,6 +73,40 @@ _REQUEST_WORDS = frozenset(
 def is_request_words(value: str) -> bool:
     words = value.lower().split()
     return bool(words) and all(w.strip(".,!") in _REQUEST_WORDS for w in words)
+
+
+# "Paracetamol + Caffeine", "paracetamol aur caffeine"
+_LIST_SPLIT = re.compile(r",|\+|&|\band\b|\baur\b| और ", re.IGNORECASE)
+
+
+def _problem(field: FieldSpec, typed: str, found: list[dict[str, Any]], near: list[dict[str, Any]]) -> str:
+    """Why the words did not pick exactly one entry of the list."""
+    if found:
+        names = ", ".join(str(o["name"]) for o in found[:MAX_NAMED])
+        more = f" and {len(found) - MAX_NAMED} more" if len(found) > MAX_NAMED else ""
+        return f"{field.label} '{typed}' fits several: {names}{more}. Tell me which one."
+    hint = f" Did you mean: {', '.join(str(o['name']) for o in near)}?" if near else ""
+    return f"{field.label} '{typed}' is not in HIS masters.{hint}"
+
+
+def _pick_several(
+    field: FieldSpec, raw: str, hint: str, options: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Every entry the words name, or nothing: a list with one of them missing would be saved as if complete."""
+    whole = [o for o in options if normalise(str(o["name"])) == normalise(raw)]
+    parts = [raw] if len(whole) == 1 else [p.strip() for p in _LIST_SPLIT.split(raw) if p.strip()]
+    chosen: dict[int, dict[str, Any]] = {}
+    problems = []
+    wanted = normalise(hint).replace(" ", "")
+    for part in parts:
+        found, near = match(part, options, lambda o: str(o["name"]))
+        if len(found) > 1 and wanted:
+            found = [o for o in found if wanted in normalise(str(o["name"])).replace(" ", "")] or found
+        if len(found) == 1:
+            chosen[int(found[0]["id"])] = found[0]
+        else:
+            problems.append(_problem(field, part, found, near))
+    return ([] if problems else [chosen[i] for i in sorted(chosen)]), problems
 
 
 def set_simple_fields(draft: Draft, fields: dict[str, str]) -> tuple[list[str], list[str]]:
@@ -151,15 +186,20 @@ async def set_lookups(draft: Draft, fields: dict[str, str], his: HisClient) -> t
             problems.append(f"Choose the {parent.label} first, then the {field.label}.")
             continue
         options = await his.lookup(field.lookup, int(draft.values[parent.key]) if parent else 0)
-        found, near = match(raw, options, lambda o: str(o["name"]))
-        if len(found) > 1:
-            names = ", ".join(str(o["name"]) for o in found[:MAX_NAMED])
-            more = f" and {len(found) - MAX_NAMED} more" if len(found) > MAX_NAMED else ""
-            problems.append(f"{field.label} '{raw.strip()}' fits several: {names}{more}. Tell me which one.")
+        if field.multiple:
+            several, unclear = _pick_several(field, raw, fields.get(field.hint_arg, ""), options)
+            problems += unclear
+            if several:
+                draft.put(
+                    field.key,
+                    ",".join(str(o["id"]) for o in several),
+                    " + ".join(str(o["name"]) for o in several),
+                )
+                changed.append(field.key)
             continue
-        if not found:
-            hint = f" Did you mean: {', '.join(str(o['name']) for o in near)}?" if near else ""
-            problems.append(f"{field.label} '{raw.strip()}' is not in HIS masters.{hint}")
+        found, near = match(raw, options, lambda o: str(o["name"]))
+        if len(found) != 1:
+            problems.append(_problem(field, raw.strip(), found, near))
             continue
         chosen = found[0]
         if draft.values.get(field.key) != str(chosen["id"]):

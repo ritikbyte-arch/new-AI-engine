@@ -7,7 +7,7 @@ add requests that look like them but are NOT adding an item (stock, lists), so t
 
 Rules these follow (the tests check them):
   - the name is exactly what the user wrote and goes to `name`, never to `code`;
-  - strength is its own field only when the user says "strength";
+  - strength is its own argument only when the user says "strength"; HIS uses it to pick the salt, never stores it;
   - lookups (sub group, salt, manufacturer, ...) are sent as names; HIS matches them, the model never sends ids;
   - made-up names only; the lookup names are the ones the made-up hospital in `tests/fake_his.py` has.
 Every case is recorded through the real assistant (`training.build_flows`) and kept only when the eval checks pass.
@@ -140,7 +140,7 @@ def _with_strength_salt_expiry() -> list[dict[str, Any]]:
              "hi": [f"नया आइटम {name}, ताकत {strength}, salt {salt}, एक्सपायरी ट्रैकिंग {hi}"]},
             [("new_item", {"name": name, "strength": strength, "salt": salt, "expirable": answer})], _FILLED,
             tool="new_item", kind="detail",
-            fields={"name": name, "strength": strength, "descriptionId": salt_id, "expirable": "1" if answer == "Yes" else "0"},
+            fields={"name": name, "saltNameIdList": salt_id, "expirable": "1" if answer == "Yes" else "0"},
         )
     return cases
 
@@ -212,14 +212,12 @@ def _with_lists() -> list[dict[str, Any]]:
 def _next_detail() -> list[dict[str, Any]]:
     """After the name, the user gives one more detail: set_fields, and the name stays."""
     follow = [
-        ("salt", {"salt": "Paracetamol"}, {"descriptionId": "31"},
+        ("salt", {"salt": "Paracetamol"}, {"saltNameIdList": "31"},
          {"en": "salt is Paracetamol", "hinglish": "salt paracetamol hai", "hi": "सॉल्ट Paracetamol है"}),
         ("exp", {"expirable": "No"}, {"expirable": "0"},
          {"en": "no expiry tracking", "hinglish": "expiry tracking nahi chahiye", "hi": "एक्सपायरी ट्रैकिंग नहीं चाहिए"}),
         ("cold", {"isColdChain": "Yes"}, {"isColdChain": "1"},
          {"en": "cold chain yes", "hinglish": "cold chain haan", "hi": "कोल्ड चेन हाँ"}),
-        ("str", {"strength": "500 mg"}, {"strength": "500 mg"},
-         {"en": "strength 500 mg", "hinglish": "strength 500 mg hai", "hi": "स्ट्रेंथ 500 mg"}),
         ("maker", {"manufacturer": "Cipla"}, {"manufacturerId": "21"},
          {"en": "manufacturer is Cipla", "hinglish": "company Cipla hai", "hi": "मैन्युफैक्चरर Cipla है"}),
         ("gst", {"gstPer": "12"}, {"gstPer": "12"},
