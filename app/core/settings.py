@@ -1,12 +1,22 @@
 """Typed configuration. Secrets come from the environment or an env file, never from code."""
 
+import sys
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def app_root() -> Path:
+    """The folder that holds .env, .secrets, .data, knowledge and registry: the repository, or the folder of the
+    built .exe. A built program unpacks its code into a temporary folder, which must never hold the audit log or keys."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+ROOT = app_root()
 
 
 class Settings(BaseSettings):

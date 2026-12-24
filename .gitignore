@@ -15,3 +15,7 @@ evals/invoices/samples/rajput.jpg
 evals/invoices/samples/his_grn_print.jpg
 evals/invoices/ground_truth.json
 evals/invoices/reads_sonnet.json
+build/
+dist/
+*.spec
+dump.rdb
