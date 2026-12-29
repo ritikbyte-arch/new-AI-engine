@@ -109,6 +109,17 @@ def language(turn: Turn, message: str) -> str:
     return "hi" if _DEVANAGARI.search(message) else "hinglish" if turn.state.hinglish else "en"
 
 
+_NO_RECORD = {
+    "en": "{what}: no record found.",
+    "hinglish": "{what}: koi record nahi mila.",
+    "hi": "{what}: कोई रिकॉर्ड नहीं मिला।",
+}
+
+
+def no_record(turn: Turn, what: str) -> str:
+    return _NO_RECORD[language(turn, turn.message)].format(what=what)
+
+
 _NOT_FILLED = {
     "en": "I could not fill the screen: {why}",
     "hinglish": "Screen par nahi bhar paya: {why}",
@@ -150,6 +161,7 @@ async def search(turn: Turn, module: Module, name: str) -> str:
                 label=f"Add this {module.noun}", action=f"new_{module.key}", value=name[:256]
             )
             turn.show(s.Buttons(options=[option]))
+        turn.nothing = no_record(turn, turn.masker.unmask(name).strip() or module.noun.title())
         return turn.note(
             f"NOT_FOUND: no {module.noun} matches '{turn.masker.unmask(name)}' in this branch. {create}"
         )
@@ -177,6 +189,7 @@ async def list_records(turn: Turn, module: Module, status: str) -> str:
     if status in ("active", "inactive"):
         records = [r for r in records if status_word(r).lower() == status]
     if not records:
+        turn.nothing = no_record(turn, f"{module.noun.title()}s")
         return turn.note(f"No {status} {module.noun}s in this branch.")
     shown = records[:20]
     turn.show(

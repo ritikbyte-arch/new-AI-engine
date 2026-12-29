@@ -7,6 +7,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -26,9 +27,9 @@ from app.orchestration.orchestrator import Request as TurnRequest
 from app.orchestration.state import MemoryStore, RedisStore, Store, redis_client
 from app.persistence.audit import Audit
 from app.privacy.masking import Masker
-from app.providers.check import test_provider
+from app.providers.check import check_reader, test_provider
 from app.providers.models import approved
-from app.providers.store import BadProvider, ProviderStore
+from app.providers.store import INVOICE_READERS, BadProvider, ProviderStore
 from app.speech.sarvam import (
     MAX_AUDIO_BYTES,
     MAX_SPEAK_CHARS,
@@ -61,7 +62,11 @@ class ChatBody(BaseModel):
 
 def invoice_setting(saved: ProviderStore, hosp_id: int) -> dict[str, object]:
     on, model = saved.invoice(hosp_id)
-    return {"on": on, "model": model, "source": saved.invoice_source(hosp_id)}
+    result: dict[str, object] = {"on": on, "model": model, "source": saved.invoice_source(hosp_id)}
+    if saved.invoice_separate(hosp_id):
+        key = saved.invoice_key(hosp_id)
+        result |= {"separate": True, "keyHint": key[-4:] if len(key) >= 12 else ""}
+    return result
 
 
 class FeedbackBody(BaseModel):
@@ -71,13 +76,16 @@ class FeedbackBody(BaseModel):
 
 
 class ProviderBody(BaseModel):
-    action: Literal["list", "save", "use", "test", "remove", "limits", "invoice"]
-    provider: Literal["", "anthropic", "openai", "groq", "nvidia", "gemini", "local"] = ""
+    action: Literal["list", "save", "use", "test", "remove", "limits", "invoice", "testInvoice"]
+    provider: Literal["", "anthropic", "openai", "groq", "nvidia", "gemini", "local", "vision"] = ""
     model: str = Field(default="", max_length=120)
     base_url: str = Field(default="", alias="baseUrl", max_length=200)
     api_key: SecretStr = Field(default=SecretStr(""), alias="apiKey", max_length=400)
     invoice_on: bool = Field(default=False, alias="invoiceOn")
-    invoice_source: Literal["claude", "local"] = Field(default="claude", alias="invoiceSource")
+    invoice_separate: bool = Field(default=False, alias="invoiceSeparate")
+    invoice_source: Literal["claude", "openai", "gemini", "local", "local_model", "vision"] = Field(
+        default="claude", alias="invoiceSource"
+    )
     user_daily_tokens: int = Field(default=0, alias="userDailyTokens")
     tenant_daily_tokens: int = Field(default=0, alias="tenantDailyTokens")
 
@@ -325,14 +333,26 @@ def create_app(
             elif body.action == "use":
                 saved.use(hosp, body.provider)
             elif body.action == "invoice":
-                saved.set_invoice(hosp, body.invoice_on, body.model, body.invoice_source)
+                saved.set_invoice(
+                    hosp, body.invoice_on, body.model, body.invoice_source,
+                    body.api_key.get_secret_value(), body.invoice_separate,
+                )
+            elif body.action == "testInvoice":
+                reader = saved.get(hosp, INVOICE_READERS[saved.invoice_source(hosp)])
+                if reader is None or saved.invoice_source(hosp) in ("vision", "local_model"):
+                    raise BadProvider("Save the invoice settings of a cloud reader first.")
+                reader = replace(reader, model=saved.invoice(hosp)[1], key=saved.invoice_key(hosp) or reader.key)
+                result["test"] = await test_provider(engine.settings, hosp, reader)
             elif body.action == "remove":
                 saved.remove(hosp, body.provider)
             elif body.action == "test":
                 chosen = saved.get(hosp, body.provider)
                 if chosen is None:
                     raise BadProvider("Save this provider first.")
-                result["test"] = await test_provider(engine.settings, hosp, chosen)
+                if chosen.provider == "vision":
+                    result["test"] = await check_reader(engine.http, chosen)
+                else:
+                    result["test"] = await test_provider(engine.settings, hosp, chosen)
         except BadProvider as exc:
             raise HTTPException(400, str(exc)) from None
         if body.action != "list":

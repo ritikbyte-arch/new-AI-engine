@@ -123,7 +123,18 @@ def number(text: object) -> float | None:
     return float(found[0]) if found else None
 
 
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_NAMED_MONTH = re.compile(r"(?:january|february|march|april|june|july|august|september|october|november|december|sept|" + "|".join(_MONTHS) + r")\b\.?", re.IGNORECASE)
+
+
+def _plain_date(text: str) -> str:
+    """"16-Mar-2026" as "16-03-2026" and "AUG 28" as "08-28": bills print the month in letters as often as in digits."""
+    named = _NAMED_MONTH.sub(lambda m: f"-{_MONTHS.index(m[0][:3].lower()) + 1:02d}-", text, count=1)
+    return re.sub(r"[-/.\s']+", "-", named).strip("-") if named != text else text
+
+
 def iso_day(text: str) -> str:
+    text = re.sub(r"^\s*(\d{1,2})([-/.])(\d{1,2})\2(\d{2})\s*$", r"\1-\3-20\4", _plain_date(text))
     found = re.fullmatch(r"\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\s*", text) or re.fullmatch(
         r"\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*", text
     )
@@ -138,7 +149,7 @@ def iso_day(text: str) -> str:
 
 
 def iso_month(text: str) -> str:
-    text = text.strip()
+    text = _plain_date(text.strip())
     if found := re.fullmatch(r"(\d{4})-(\d{1,2})", text):
         year, month = int(found[1]), int(found[2])
     elif found := re.fullmatch(r"\d{1,2}[-/.](\d{1,2})[-/.](\d{4})", text):

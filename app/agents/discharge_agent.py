@@ -75,10 +75,19 @@ _WHERE = {
 }
 _DISCHARGE = re.compile(r"\bdischarge(?![a-z])|डिस्चार्ज", re.IGNORECASE)
 ASKING_HOW = re.compile(r"\b(kaise|kese|how|what|kya|steps?)\b|कैसे|क्या", re.IGNORECASE)
+# "aaj kitne admission hue", "bharti mareezon ki list dikhao": a report, not a request to admit or discharge someone
+_COUNTING = re.compile(
+    r"\bhow many\b|\bki?t+n\w*|\bk(?:au|o|ou)n\b|\blist\b|\bshow\b|\bdi?kh?a+\w*|\breport\b|कितन|कौन|सूची|लिस्ट|दिखा|रिपोर्ट", re.IGNORECASE)
+_SCREEN_ASKED = re.compile(r"\bscreen\b|\bform\b|स्क्रीन|फ़ॉर्म|फॉर्म", re.IGNORECASE)
+
+
+def asks_for_a_list(message: str) -> bool:
+    """A count or a list is asked for: the report tool answers it, no screen opens."""
+    return bool(_COUNTING.search(message)) and not _SCREEN_ASKED.search(message)
 
 
 def where_to_do_it(message: str, route: str, language: str) -> str:
     """Words for a discharge asked anywhere but the patient's Discharge tab; "" when this is not that."""
-    if route.split("/")[0] == SCREEN or not _DISCHARGE.search(message) or ASKING_HOW.search(message):
+    if route.split("/")[0] == SCREEN or not _DISCHARGE.search(message) or ASKING_HOW.search(message) or asks_for_a_list(message):
         return ""
     return _WHERE[language]

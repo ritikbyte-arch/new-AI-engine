@@ -39,6 +39,7 @@ def _each(sid: str, says: dict[str, list[str]], calls: list[tuple[str, dict[str,
 
 
 _SHOWN = {"en": "Here are the details.", "hinglish": "Details neeche hain.", "hi": "जानकारी नीचे है।"}
+_NONE_FOUND = {"en": "There is no inactive one.", "hinglish": "Koi bhi inactive nahi hai.", "hi": "कोई भी बंद नहीं है।"}
 _FILLED = {"en": "I filled the form. Nothing is saved yet.", "hinglish": "Form bhar diya hai, abhi save nahi hua.",
            "hi": "फ़ॉर्म भर दिया है, अभी सेव नहीं हुआ।"}
 _DRAFTED = {"en": "The draft is on the screen. Check it and press Save yourself.",
@@ -137,7 +138,9 @@ def _records() -> list[dict[str, Any]]:
                 {"en": [f"list {word}{plural}", f"show me all {word}{plural}"],
                  "hinglish": [f"{word}{module} list dikhao", f"saare {word}{plural} dikhao"],
                  "hi": [f"{hindi} {module} की सूची दिखाओ"]},
-                [(f"list_{plural}", {"status": status})], _SHOWN, tool=f"list_{plural}",
+                [(f"list_{plural}", {"status": status})],
+                # the made-up hospital has no inactive rack or manufacturer: say that, not "here are the details"
+                _NONE_FOUND if status == "inactive" and module != "vendor" else _SHOWN, tool=f"list_{plural}",
             )
     return cases
 
@@ -643,10 +646,13 @@ def cases() -> list[dict[str, Any]]:
         cases as item_cases,  # they build on this file's helpers, so import them late
     )
     from training.flows_lay import cases as lay_cases
+    from training.flows_v5 import cases as v5_cases
+    from training.flows_v5_gaps import cases as gap_cases
+    from training.flows_v5_live import cases as live_cases
     from training.flows_v41 import cases as v41_cases
 
     return [*_records(), *_orders(), *_not_connected(), *_refusals(), *_other(), *_front_desk(), *_real_life(), *_open_screens(), *_invoices(), *_noted(),
-            *item_cases(), *lay_cases(), *invoice_cases(), *form_cases(), *v41_cases()]
+            *item_cases(), *lay_cases(), *invoice_cases(), *form_cases(), *v41_cases(), *v5_cases(), *gap_cases(), *live_cases()]
 
 
 def seeds() -> list[dict[str, Any]]:

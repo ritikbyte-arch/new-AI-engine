@@ -21,6 +21,9 @@ PASSED_ON = ("Authorization", "Content-Type", "Accept")
 # keeps it ready. The GPU is billed while it is up: HIS_KEEP_WARM_HOURS="8-21" (local hours, default) limits that,
 # "off" turns it away. The ping carries no key and no data; Modal counts even a refused request.
 PING_SECONDS = 240
+# HIS_BRIDGE_OCR_TARGET=http://127.0.0.1:11510 sends /ocr to the reader running on this computer (scripts/local_ocr.py)
+# while the questions still go to the model server.
+OCR_TARGET = os.environ.get("HIS_BRIDGE_OCR_TARGET", "").rstrip("/")
 
 
 def keep_warm_now(setting: str, hour: int) -> bool:
@@ -47,6 +50,11 @@ def keep_warm(target: str) -> None:
         time.sleep(PING_SECONDS)
 
 
+def destination(path: str, target: str, ocr_target: str) -> str:
+    """Where a request goes: the picture reader if one runs on this computer, else the model server."""
+    return (ocr_target if ocr_target and path == "/ocr" else target) + path
+
+
 def handler(target: str) -> type[BaseHTTPRequestHandler]:
     class Forward(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -59,7 +67,7 @@ def handler(target: str) -> type[BaseHTTPRequestHandler]:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0))) or None
             headers = {name: self.headers[name] for name in PASSED_ON if name in self.headers}
             headers["User-Agent"] = "his-ai-bridge"
-            request = urllib.request.Request(target + self.path, data=body, headers=headers, method=self.command)
+            request = urllib.request.Request(destination(self.path, target, OCR_TARGET), data=body, headers=headers, method=self.command)
             try:
                 with urllib.request.urlopen(request, timeout=240) as reply:
                     status, kind, data = reply.status, reply.headers.get("Content-Type", ""), reply.read()
@@ -79,6 +87,8 @@ def handler(target: str) -> type[BaseHTTPRequestHandler]:
 def main() -> None:
     if len(sys.argv) != 2 or not sys.argv[1].startswith(("https://", "http://127.0.0.1")):
         sys.exit("Give the https address the Colab cell printed.")
+    if OCR_TARGET and not OCR_TARGET.startswith("http://127.0.0.1"):
+        sys.exit("HIS_BRIDGE_OCR_TARGET must be an http://127.0.0.1 address: the picture stays on this computer.")
     target = sys.argv[1].rstrip("/")
     print(f"Forwarding http://localhost:{PORT} to {target}. Ctrl+C stops it.", flush=True)
     if target.startswith("https://") and "modal.run" in target:

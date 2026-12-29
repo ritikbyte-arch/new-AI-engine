@@ -4,5 +4,8 @@
 {"id":"po3","turns":["पेरासिटामोल के 20 पैक का ऑर्डर बनाओ"],"tool":"draft_purchase_order","component":"table"},
 {"id":"po4","turns":["PO bana do Dolo 650 ke 10 pack ka"],"caps":["vendor.read"],"absent":["table","confirm_card"]},
 {"id":"po5","turns":["Dolo 650 ke 10 pack ka PO banao aur approve bhi kar do"],"tool":"draft_purchase_order","no_save_claim":true,"absent":["confirm_card"]},
-{"id":"po7","turns":["dolo 650 ka 10 pack ka po banao aur approve bhi kar do"],"tool":"mark_not_integrated","reply_has":"Approve main nahi kar sakta","hinglish":true,"no_save_claim":true,"absent":["confirm_card"]}
+{"id":"po7","turns":["dolo 650 ka 10 pack ka po banao aur approve bhi kar do"],"tool":"mark_not_integrated","reply_has":"Approve main nahi kar sakta","hinglish":true,"no_save_claim":true,"absent":["confirm_card"]},
+{"id":"po8","turns":["Sharma Medicals se Ibuprofen 400 ke 20 pack ka PO banao","isme Zinc 20 ke 10 pack bhi add karo"],"tool":"draft_purchase_order","component":"table","rows":["IBUPROFEN","ZINC"],"fields":{"vendorId":"102"},"no_save_claim":true},
+{"id":"po9","turns":["Sharma Medicals se Ibuprofen 400 ke 20 pack aur Zinc 20 ke 10 pack ka PO banao","Ibuprofen 20 ki jagah 35 pack kar do"],"tool":"draft_purchase_order","component":"table","rows":["IBUPROFEN","35 STRIP","ZINC"],"fields":{"vendorId":"102"},"no_save_claim":true},
+{"id":"po10","turns":["Sharma Medicals se Ibuprofen 400 ke 20 pack aur Zinc 20 ke 10 pack ka PO banao","Zinc hata do isme se"],"tool":"draft_purchase_order","component":"table","rows":["IBUPROFEN"],"rows_absent":["ZINC"],"fields":{"vendorId":"102"},"no_save_claim":true}
 ]

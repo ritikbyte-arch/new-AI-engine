@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from tests.fake_his import FakeHis, vendor
+from training import world_reports
 
 # generic medicine names with strengths: general knowledge, no brand or price data
 MEDICINES = [
@@ -69,17 +70,19 @@ def vary_items(turns: list[str], rng: random.Random) -> list[str]:
     return [re.sub("|".join(map(re.escape, swaps)), lambda m: swaps[m.group(0)], t) if swaps else t for t in turns]
 
 
-_ITEM_PATHS = ("purchase/draft", "purchase/requestDraft", "purchase/receivingDraft")
-
-
 class World(FakeHis):
     """FakeHis with more names, and drafts that keep the item names the user asked for.
 
     approved_for: the provider the hospital approved for patient reports; "" means none.
+    full: offer the thirteen reports the real HIS has, not the eval hospital's four.
     """
 
-    def __init__(self, approved_for: str = "") -> None:
+    def __init__(self, approved_for: str = "", full: bool = False) -> None:
         super().__init__()
+        self.full = full
+        self.approved_for = approved_for
+        self.empty = False  # every report comes back with no rows
+        self.unclear: dict[str, list[str]] = {}  # names HIS has several items for; when set, a missing quantity is asked too
         self.vendors += [vendor(110 + i, name, phone, active=0 if i % 5 == 4 else 1)
                          for i, (name, phone) in enumerate(VENDORS)]
         self.manufacturers += [
@@ -91,22 +94,51 @@ class World(FakeHis):
             {"key": key, "title": rows["title"], "dated": key in ("opdPatient", "labTest"), "patient": True,
              "approvedProvider": approved_for, "fields": []} for key, rows in PATIENT_ROWS.items()]
 
+    def item_name(self, asked: str) -> str:
+        """HIS has every item the user names, under that name."""
+        return " ".join(asked.upper().split()) or super().item_name(asked)
+
+    def questions(self, items: list[dict[str, Any]]) -> list[str]:
+        """What HIS asks back before it fills the order screen, in its own words."""
+        asked = [f'Which item is "{i["name"]}"? {", ".join(self.unclear[i["name"].upper()])}' for i in items if i["name"].upper() in self.unclear]
+        none = [self.item_name(i["name"]) for i in items if not i.get("qty")]
+        return asked + ([f"How many packs of {', '.join(none)}?"] if none else [])
+
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.split("/ai/v1/")[-1]
+        if self.full and path == "reports/datasets" and not self.fail:
+            data = [{**d, "approvedProvider": self.approved_for} if d["patient"] else d for d in world_reports.FULL_DATASETS]
+            return httpx.Response(200, json={"result": True, "message": "ok", "data": data})
         if path == "reports/query":
             body = json.loads(request.content)
+            report = world_reports.run(body, [v for v, _ in VENDORS], MEDICINES) if self.full else None
+            if report and self.empty:
+                report = {**report, "rows": [], "total": 0, "lines": 0}
+                report.pop("sum", None)
+            if report:
+                self.report_queries.append(body)
+                return httpx.Response(200, json={"result": True, "message": "ok", "data": report})
             rows = PATIENT_ROWS.get(body.get("dataset"))
             if rows:
                 self.report_queries.append(body)
                 data = {**rows, "total": len(rows["rows"]), "lines": len(rows["rows"]), "patient": True}
                 return httpx.Response(200, json={"result": True, "message": "ok", "data": data})
+        draft = path in ("purchase/draft", "purchase/requestDraft")
+        if draft and self.unclear:
+            self.order_problems = self.questions(json.loads(request.content).get("items") or [])
         reply = super().handle(request)
-        if path in _ITEM_PATHS and reply.status_code == 200:
+        if draft and reply.status_code == 200:  # the vendor or department the user named, not always the same one
+            asked, data = json.loads(request.content), reply.json()["data"]
+            if vendor_name := asked.get("vendor"):
+                data["vendorName"] = vendor_name
+                data["vendorId"] = next((v["vendorId"] for v in self.vendors if v["vendorName"].lower() == vendor_name.lower()), data["vendorId"])
+            if asked.get("toDepartment"):
+                data["toDeptName"] = asked["toDepartment"]
+            return httpx.Response(200, json={"result": True, "message": "ok", "data": data})
+        if path == "purchase/receivingDraft" and reply.status_code == 200:
             body = json.loads(request.content)
             data = reply.json()["data"]
             for line, asked in zip(data["lines"], body.get("items") or [], strict=False):
                 line["itemName"] = re.sub(r"\s+", " ", str(asked.get("name") or line["itemName"])).strip().upper()
-                if asked.get("qty"):
-                    line["qty"] = asked["qty"]
             return httpx.Response(200, json={"result": True, "message": "ok", "data": data})
         return reply

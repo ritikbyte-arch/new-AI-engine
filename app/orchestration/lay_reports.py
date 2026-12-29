@@ -36,6 +36,9 @@ _PO_ACTION = re.compile(r"(?i)banao|bana\s+do|karo|kar\s+do|approve|delete|cance
 _COLLECTION = re.compile(r"(?i)paisa|collection|kamai|income|कलेक्शन")
 _PATIENTS_TODAY = re.compile(r"(?i)\b(kitne|how many)\b.*\bpatients?\b|\bpatients?\b.*\b(kitne|aaye|aaya|how many)\b")
 _LEFT = re.compile(r"(?i)\bkitn[aie]\s+(?:bach\w+|stock)|\bstock\s+kitn[aie]|\bkitn[aie]\s+hai\b")
+# with a strength it can only be an item: "ICU ka stock dikhao" and "department wise stock" stay with the model
+_STOCK_OF = re.compile(r"(?i)(?<=\s)k[aei]\s+stock\s+(?:bata\w*|dikha\w*)")
+_PLACE = re.compile(r"(?i)\b(?:rack|bed|ward|room|wise|department|vendor)\b")
 _TODAY = re.compile(r"(?i)\b(aaj|aj|aajj)\b|\btoday\b|आज")
 _YESTERDAY = re.compile(r"(?i)\bkal\b|\byesterday\b|कल")
 
@@ -99,6 +102,8 @@ def match(message: str, language: str = "hinglish") -> Report | str | None:
         if item := _item(message, left):
             return Report("itemStock", [Filter(field="item", op="contains", value=item)])
         return None
+    if (asked := _STOCK_OF.search(message)) and not _PLACE.search(message) and re.search(r"\d", item := _item(message, asked)):
+        return Report("itemStock", [Filter(field="item", op="contains", value=item)])
     if _TODAY.search(message) and _PATIENTS_TODAY.search(message) and not re.search(r"(?i)admit|bharti|bhart|discharge|regist", message):
         return Report("todayActivity")
     return None

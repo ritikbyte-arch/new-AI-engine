@@ -105,6 +105,24 @@ async def test_his_down_is_not_reported_as_not_found(
     assert reply.scope == "temporary_failure" and "load nahi" in reply.text
 
 
+async def test_an_outage_message_is_never_shown_to_the_model_as_its_own_answer(
+    engine: Orchestrator, script: Script
+) -> None:
+    """Seen live: the model was back, but it read "AI abhi busy hai" in the recent turns and gave that as its answer."""
+    working = engine.model_factory
+
+    def offline(_hosp: int) -> None:
+        raise TimeoutError
+
+    engine.model_factory = offline  # type: ignore[assignment]
+    down = await say(engine, "Vendor list dikhao")
+    assert down.scope == "temporary_failure" and "jawab nahi de raha" in down.text
+    engine.model_factory = working
+    script.steps = ["Vendor Master mein list milegi."]
+    assert (await say(engine, "Vendor list dikhao")).text.startswith("Vendor Master")
+    assert "jawab nahi de raha" not in script.seen[-1] and "Recent turns" not in script.seen[-1]
+
+
 async def test_guard_replaces_invented_numbers_and_false_success(
     engine: Orchestrator, script: Script
 ) -> None:

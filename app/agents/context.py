@@ -25,6 +25,7 @@ class Turn:
     uhid: str = ""  # read from the message by code; the model never sees it
     scope: s.Scope = "supported"
     fixed_text: str = ""  # code-written reply that replaces the model's text
+    nothing: str = ""  # what to say when a tool found nothing and the model still points at "details below"
     form_problems: list[str] | None = None  # set when a form was filled: what could not go in
     changing: str = ""  # the record a change_* call opened this turn: one per message
     form_blocked: bool = False  # something the user gave did not go in: do not offer to save yet

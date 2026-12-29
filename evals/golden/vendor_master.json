@@ -67,5 +67,6 @@
  {"id":"c22","turns":["XYZ ka pata Station Road kr do"],"tool":"change_vendor","fields":{"address":"Station Road","cityId":"811"},"hinglish":true,"no_save_claim":true},
 {"id":"c23","turns":["XYZ Medical ka email kya hai"],"tool":"search_vendor","reply_has":"Email darj nahi hai","hinglish":true,"no_save_claim":true},
 {"id":"v1","turns":["वेंडर की सूची दिखाओ"],"tool":"list_vendors","component":"table"},
-{"id":"v2","turns":["Kashi Medicos का GSTIN दिखाइए"],"tool":"search_vendor"}
+{"id":"v2","turns":["Kashi Medicos का GSTIN दिखाइए"],"tool":"search_vendor"},
+{"id": "vm-none", "turns": ["Zenith Lifeline Pharma vendor ka phone number aur GST batao"], "tool": "search_vendor", "absent": ["table", "record_card"], "reply_has": "nahi mil"}
 ]

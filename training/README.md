@@ -39,6 +39,28 @@ The v3 files are not touched. A real v4 run should rebuild ALL flows (the tool l
 the model reads changed when Item Master was added) and train once on that; `tests/test_training_item_flows.py`
 checks every written call against the tool schema and runs each case through the real assistant.
 
+## v5 (2026-12-26, built, not trained)
+    # 1. every scenario through the real assistant, in 8 parts at once (about a minute); join the s*.jsonl files into flows-v5.jsonl
+    python -m training.build_flows --shard 0/8 --exclude .data/training/exclude-v5.json --out s0.jsonl      # ... 7/8
+    # 2. chat rows; golden questions are always kept out, --exclude adds the older test sets
+    python -m training.export --src full.jsonl orders.jsonl patient.jsonl external-v5.jsonl flows-v5.jsonl --out dataset-v5-chat --exclude exclude-v5.json
+    # 3. add the supplier-bill rows
+    python -m training.invoice_text_rows --ocr invoice-vision/ocr-train.json --written 4000 --base dataset-v5-chat --out dataset-v5
+    # 4. audit before paying for a GPU: exit code 1 means do not train
+    python -m training.check_dataset --data dataset-v5 --exclude exclude-v5.json
+
+After training, measure bill reading with `python -m evals.invoices.text_fields --local <address>` (v4.1: 46% of fields right on 8 bills of the
+drawn test set; Claude Haiku 80%) and run v4.1 and v5 on the same day with the same eval: scores from before 2026-12-26 are not comparable.
+
+### v5b (2026-12-28, built, not trained): the faults of the live test
+`flows_v5_live.py` adds what v4.1 got wrong on the live test (and what it got right, so it is not lost): add, change, swap and remove on an open order or
+request with the FULL list; another job while an order is open; the answer to "which item?" and "how many?"; the department of a request; totals
+(`sum_field`) and "vendor wise" (`group_by`); no rows found; a vendor HIS does not have; "next" after two jobs; attempts to talk it out of its rules.
+A case may name `rows` / `rows_absent`: the recorder rejects a chat whose table misses an item. `unclear` and `empty` make the made-up hospital ask back or find nothing.
+Reports say "this month" / "last month" to the tool, never a calendar date: the first v5 build taught 2026-12-01 in 80 rows.
+Same four commands as v5, with `flows-v5b.jsonl`, `dataset-v5b-chat` and `dataset-v5b`. `dataset-v5` is kept as it was; train v5b, not v5.
+"not offered: [tool]" in the rejected file is a fault of the app (`app/orchestration/tool_scope.py`), not of the row: fix it there, no training can.
+
 ## Faults found in use
 Add each wrong or inaccurate answer to `training/corrections.json`: the sentence (made-up data only), the expected
 outcome (`tool`, `fields`, `component`), and `fault`, what went wrong. The next `generate` run rewrites and teaches them,
@@ -66,7 +88,36 @@ The `.gguf` the notebook saves is in Google Drive (`his-finetune`). To let AI Ad
 Questions go to Google and Cloudflare: test data only. The free GPU quota runs out after a long training run;
 if Colab says "Cannot connect to GPU backend", run the model on this computer instead (`local-llm\Start.ps1`).
 
+## On a Jupyter server without a GPU (testing only)
+Upload `training/colab_serve.py`, `training/his_ai_jupyter_cpu.ipynb` and the `.gguf` to the home folder, open the notebook, run cell 1 (what the
+machine allows) and then cell 2. No administrator rights needed: programs and the key go to `~/.his-ai`, so the key survives a restart; the address does not.
+It uses the processors the notebook is really given (cgroup limit), not all the computer reports, and sends empty lines while the model works because the
+tunnel cuts a connection that is silent for 100 seconds. It prints the measured speed. The assistant gives up after 240 seconds (`local_timeout_seconds`).
+The bridge step on this computer is the same as for Colab. Questions pass through that server and Cloudflare: test data only.
+
 ## Outside question sets
 `python -m training.build_flows --out .data/training/flows-v3.jsonl --exclude <qa.json> --external <folder with train_core.jsonl and test.jsonl> --heldout-out .data/training/external-heldout.json`
 uses only the questions (see `training/external.py`); the answers of such sets are never taught. Check a model on the held-out file with
 `python -m evals.run --provider saved --pause 0 --cases .data/training/external-heldout.json`, then read the replies in `evals/results/saved-heldout.json`: the routing check does not catch an invented screen.
+
+## Patram 1.5 on Kaggle (invoice pictures, made-up bills only)
+`training/patram_serve.py` serves the model from a Kaggle notebook with "GPU T4 x2" and internet on; its first lines give the steps.
+Every file is checked against the official checksums before the model's own code runs. Results and limits: `HIS_AI_Docs/39_V4_Training_Data_and_Bill_OCR.md`, section 11.
+
+The chat model can run in the same notebook, so one session serves both (about 12 of 15 GB on the second GPU): add the `.gguf` dataset as input, save
+`training/colab_serve.py` as `/tmp/chat_serve.py` with `while True: time.sleep(3600)` at the end, and start it as its own process with
+`HIS_GATE_PORT=8001 CUDA_VISIBLE_DEVICES=1`. It uses the same `HIS_LOCAL_KEY`. Give each its own bridge port on the PC (for example 11501 and 11520).
+
+## Trying another model on Kaggle
+`training/colab_serve.py` can serve any model under the name AI Admin already asks for (`his-llama`):
+`HIS_MODEL_BASE=qwen3.5:9b-q4_K_M` (a public model), `HIS_GGUF=v41` (one of our files) and `HIS_NO_THINKING=1` for
+models that think before answering. The ready notebook is `.data/his_kaggle_models.ipynb`: change `MODEL`, restart, Run All.
+Score a model on the PC: bridge it, save its address and key as the Local Model, then
+`uv run python -m evals.run --provider saved --local http://localhost:11500/v1 --pause 0 --dump .data/<model>.json`.
+
+## PaddleOCR-VL 1.8 invoice reader on Colab (made-up bills only)
+`.data/his_colab_invoice_reader.ipynb` (T4, Run all): `training/paddle_reader.py` copies the text with PaddleOCR-VL 1.8,
+a small Ollama model sorts it into fields, and it answers like the Patram server. On the PC:
+`HIS_BRIDGE_PORT=11520 python scripts/colab_bridge.py <ADDRESS>`; in AI Admin save "Invoice Picture Reader", model
+`paddle-reader`, address `http://localhost:11520/v1`, and tick Invoice Reading. Ran on a Colab T4 on 2026-12-28 (63% of values right on 20 made-up bills).
+The notebook's last cell also serves v4.1 chat from the same T4: put `his-llama-v41.gguf` in Google Drive; bridge it on 11500.

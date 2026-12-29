@@ -28,3 +28,16 @@ def test_off_and_nonsense_mean_never_warm() -> None:
 
 def test_the_ping_is_sooner_than_modals_five_minute_scale_down() -> None:
     assert bridge.PING_SECONDS < 300
+
+
+def test_ocr_goes_to_this_computer_when_asked_and_everything_else_to_the_model() -> None:
+    model, local = "https://model.example", "http://127.0.0.1:11510"
+    assert bridge.destination("/ocr", model, local) == local + "/ocr"
+    assert bridge.destination("/v1/chat/completions", model, local) == model + "/v1/chat/completions"
+    assert bridge.destination("/ocr", model, "") == model + "/ocr"  # no local reader: the model server's own route
+
+
+def test_only_the_ocr_route_is_redirected() -> None:
+    model, local = "https://model.example", "http://127.0.0.1:11510"
+    for path in ("/ocr2", "/v1/ocr", "/ocrx/ocr", "/"):
+        assert bridge.destination(path, model, local) == model + path

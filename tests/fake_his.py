@@ -1,6 +1,7 @@
 """In-memory HIS connector with synthetic data, used by tests and the live eval. No real hospital data."""
 
 import json
+import zlib
 from typing import Any
 
 import httpx
@@ -171,9 +172,8 @@ class FakeHis:
                 "lines": []
                 if self.order_problems
                 else [
-                    {"itemId": 501 + i, "itemName": "DOLO 650MG TAB" if i == 0 else f"ITEM {i}", "unit": "Strip",
-                     "qty": item.get("qty") or 5, "rate": 21.5, "vendorName": "Sharma Medicals"}
-                    for i, item in enumerate(body.get("items") or [{}])
+                    {**line, "rate": 21.5, "vendorName": body.get("vendor") or "Sharma Medicals"}
+                    for line in self.order_lines(body)
                 ],
                 "problems": self.order_problems,
             }
@@ -183,12 +183,8 @@ class FakeHis:
                 "storeType": body.get("storeType") or "Medical",
                 "toDeptId": 7 if body.get("toDepartment") else 0,
                 "toDeptName": "Main Store" if body.get("toDepartment") else "",
-                "lines": [
-                    {"itemId": 501 + i, "itemName": "DOLO 650MG TAB" if i == 0 else f"ITEM {i}", "unit": "Strip",
-                     "qty": item.get("qty") or 5, "currentStock": 3}
-                    for i, item in enumerate(body.get("items") or [{}])
-                ],
-                "problems": [],
+                "lines": [] if self.order_problems else [{**line, "currentStock": 3} for line in self.order_lines(body)],
+                "problems": self.order_problems,
             }
         elif path == "purchase/receivingDraft":
             self.bodies[path] = request.content.decode()
@@ -248,6 +244,19 @@ class FakeHis:
         else:
             return httpx.Response(404, json={"result": False, "message": "unknown"})
         return httpx.Response(200, json={"result": True, "message": "ok", "data": data})
+
+    def item_name(self, asked: str) -> str:
+        """The name HIS has for what was asked: "Dolo 650" is DOLO 650MG TAB, anything else is itself."""
+        plain = " ".join(asked.upper().split())
+        return "DOLO 650MG TAB" if not plain or ("DOLO" in plain and "1000" not in plain) else plain
+
+    def order_lines(self, body: dict[str, Any]) -> list[dict[str, Any]]:
+        """One line for each item, as HIS does it: an item named twice keeps its last quantity."""
+        packs: dict[str, int] = {}
+        for item in body.get("items") or [{}]:
+            packs[self.item_name(item.get("name", ""))] = item.get("qty") or 5
+        return [{"itemId": 501 if name.startswith("DOLO 650") else 600 + zlib.crc32(name.encode()) % 9000,
+                 "itemName": name, "unit": "Strip", "qty": qty} for name, qty in packs.items()]
 
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(

@@ -36,6 +36,9 @@ def test_a_screen_named_with_typos_is_found(message: str, route: str) -> None:
         "purchase order banao Sharma se DOLO 10 pack",
         "aaj ki sale kitni hui",
         "vendor list dikhao",
+        "is mahine ke GRN dikhao",  # a period asks for the records, not for the screen
+        "pichle hafte ke purchase order dikhao",
+        "last month stock receiving dikhao",
     ],
 )
 def test_a_question_or_a_task_is_not_taken_for_an_open_request(message: str) -> None:

@@ -68,7 +68,7 @@ def test_the_text_to_json_rows_use_the_exact_answer_and_skip_an_empty_read() -> 
     from training.invoice_text_rows import SYSTEM, rows
 
     label = {"id": "train-1", "image": "images/a.jpg", "layout": "grid", "answer": {"invoice_no": "T1", "lines": [{"name": "X 5MG TAB"}]}}
-    made = rows({"images/a.jpg": "GST INVOICE\n" + "Invoice No: T1 " * 6}, [label])
+    made = rows({"images/a.jpg": "GST INVOICE\n" + "Invoice No: T1 " * 6 + "X 5MG TAB"}, [label])
     assert len(made) == 1 and made[0]["completion"].endswith("<|eot_id|>")
     assert json.loads(made[0]["completion"].removesuffix("<|eot_id|>")) == label["answer"]
     assert SYSTEM in made[0]["prompt"] and "Invoice No: T1" in made[0]["prompt"]

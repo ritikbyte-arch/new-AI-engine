@@ -7,7 +7,10 @@ row is the exact `Invoice` of that bill (training/invoice_synth.py). The same pr
 model is served, so no tool list is shown: this is a plain "text in, JSON out" task.
 
     uv run --no-sync python -m training.invoice_text_rows --ocr .data/training/invoice-vision/ocr-train.json \
-        --base .data/training/dataset-v4b --out .data/training/dataset-v4c
+        --written 3000 --base .data/training/dataset-v5-chat --out .data/training/dataset-v5
+
+--written adds bills whose OCR text is written by training/ocr_text.py (thousands in seconds, no GPU). Either way the
+answer holds only values that are in the text: what the OCR lost is named `unreadable`, never filled from the true bill.
 """
 
 import argparse
@@ -17,6 +20,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from training import ocr_text
 from training.render import EOT, render_prompt
 
 SYSTEM = (
@@ -29,6 +33,8 @@ SYSTEM = (
     "free, deal, batch, expiry, mrp, rate, disc_pct, gst_pct, cgst_pct, sgst_pct, amount, unreadable. "
     "Leave out keys that are empty."
 )
+MIN_GROUNDED = 0.6  # a read that lost more than this teaches nothing but blanks
+FIRST_SEED = 600_000  # the written bills' seeds; the drawn test bills use 1000 to 2599, the written test bills 500_000 up
 MAX_TEXT = 9000  # characters of OCR text kept; a longer read is cut, as it would be when serving
 
 
@@ -42,15 +48,32 @@ def rows(ocr: dict[str, str], labels: list[dict[str, Any]]) -> list[dict[str, An
         text = ocr.get(label["image"], "").strip()
         if len(text) < 40:  # the reader gave nothing usable: not worth teaching
             continue
-        reply = json.dumps(label["answer"], ensure_ascii=False, separators=(",", ":"))
+        answer, share = ocr_text.grounded(label["answer"], text[:MAX_TEXT])
+        if share < MIN_GROUNDED:
+            continue
+        reply = json.dumps(answer, ensure_ascii=False, separators=(",", ":"))
         out.append({"prompt": prompt_for(text), "completion": reply + EOT, "seed": f"invx-{label['id']}",
                     "style": label["layout"], "kind": "extract"})
     return out
 
 
+def written(count: int, first: int = FIRST_SEED) -> list[dict[str, Any]]:
+    """Rows from bills written as OCR text (training/ocr_text.py), without running an OCR."""
+    out, seen = [], set()
+    for sample in (ocr_text.make(seed) for seed in range(first, first + count)):
+        if len(sample.text) > MAX_TEXT or sample.text in seen:  # a cut text would leave the answer ungrounded
+            continue
+        seen.add(sample.text)
+        reply = json.dumps(sample.answer, ensure_ascii=False, separators=(",", ":"))
+        out.append({"prompt": prompt_for(sample.text), "completion": reply + EOT, "seed": f"invt-{sample.seed}",
+                    "style": f"{sample.layout}/{sample.shape}", "kind": "extract"})
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--ocr", type=Path, nargs="+", required=True, help="{image: text} files from training/modal_ocr.py")
+    parser.add_argument("--ocr", type=Path, nargs="+", default=[], help="{image: text} files from training/modal_ocr.py")
+    parser.add_argument("--written", type=int, default=0, help="how many bills to add from training/ocr_text.py")
     parser.add_argument("--src", type=Path, default=Path(".data/training/invoice-vision"))
     parser.add_argument("--base", type=Path, required=True, help="the chat dataset folder to add these rows to")
     parser.add_argument("--out", type=Path, required=True)
@@ -59,6 +82,7 @@ def main() -> None:
     new: list[dict[str, Any]] = []
     for path in args.ocr:
         new += rows(json.loads(path.read_text(encoding="utf-8")), labels)
+    new += written(args.written)
     args.out.mkdir(parents=True, exist_ok=True)
     base_rows = (args.base / "train.jsonl").read_text(encoding="utf-8").splitlines()
     with (args.out / "train.jsonl").open("w", encoding="utf-8", newline="\n") as fh:

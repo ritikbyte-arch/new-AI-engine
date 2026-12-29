@@ -132,3 +132,25 @@ async def test_removing_a_duplicate_is_still_left_to_the_model(engine: Orchestra
     reply = await engine.handle(identity(), Request("ek hi vendor do baar add ho gaya hai, duplicate hata do"))
 
     assert "Duplicate ke liye" in reply.text
+
+
+async def test_the_next_task_of_a_list_is_done_when_the_user_says_next(engine: Orchestrator, script: Script, his: FakeHis) -> None:
+    """v4.1 asked to save the old draft instead: the code keeps the list, so "next" needs no guess."""
+    asked = "vendor Sharma Medicals dikhao phir vendor Gupta Pharma dikhao phir vendor Verma Agency dikhao"
+    find = [("search_vendor", {"name": "Sharma Medicals"})]
+    script.steps = [find, "Ye raha."]
+    await engine.handle(identity(), Request(asked))
+    for left, said in ((1, "haan, ab agla kaam karo"), (0, "next")):
+        script.steps = [find, "Ye raha."]
+        reply = await engine.handle(identity(), Request(said))
+        assert ("Verma Agency" in reply.text) is bool(left)
+    seen = " ".join(script.seen)
+    assert "vendor Gupta Pharma dikhao" in seen and "agla kaam" not in seen
+
+
+@pytest.mark.parametrize(("said", "is_it"), [
+    ("next", True), ("ok next one", True), ("haan ab agla karo", True), ("हाँ अब अगला काम करो", True), ("agla step bhi kar do", True),
+    ("agle hafte ki list dikhao", False), ("next week ka report", False), ("save karo", False), ("haan", False),
+])
+def test_what_counts_as_next(said: str, is_it: bool) -> None:
+    assert small_talk.is_next(said) is is_it

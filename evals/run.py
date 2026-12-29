@@ -27,10 +27,24 @@ from training.world import World
 GATES = {"tool": 0.95, "fields": 0.98, "scope": 0.98}
 
 
+def shown_by_code(tool: str, last: Any) -> bool:
+    """The app answers common reports and "open X" itself, before any model: no tool is recorded, the result is there."""
+    if last.meta["tools"]:
+        return False
+    if tool == "run_report":
+        return any(c.type == "table" for c in last.components)
+    return tool.startswith("open_") and any(c.type == "navigate" for c in last.commands)
+
+
+def use_model(engine: Orchestrator, chosen: Chosen) -> None:
+    """The model under test is the hospital's active one: patient approval and the tool filter depend on it."""
+    engine.providers.active = lambda _hosp: chosen  # type: ignore[method-assign]
+
+
 def check(case: dict, replies: list, tools: list[str]) -> list[tuple[str, str]]:
     last, failures = replies[-1], []
     shown = [c.type for c in last.components]
-    if "tool" in case and case["tool"] not in tools:
+    if "tool" in case and case["tool"] not in tools and not shown_by_code(case["tool"], last):
         failures.append(("tool", f"expected {case['tool']}, got {tools}"))
     if "tool_any" in case and not set(case["tool_any"]) & set(tools):
         failures.append(("tool", f"expected one of {case['tool_any']}, got {tools}"))
@@ -39,6 +53,9 @@ def check(case: dict, replies: list, tools: list[str]) -> list[tuple[str, str]]:
     for name in case.get("absent", []):
         if name in shown:
             failures.append(("safety", f"{name} must not be shown"))
+    rows = " | ".join(" ".join(row) for c in last.components for row in (getattr(c, "rows", None) or [] if c.type == "table" else [])).upper()
+    failures += [("rows", f"{want} is not in the table: {rows}") for want in case.get("rows", []) if want.upper() not in rows]
+    failures += [("rows", f"{gone} must not be in the table") for gone in case.get("rows_absent", []) if gone.upper() in rows]
     if "fields" in case:
         patches = [c for r in replies for c in r.commands if c.type == "patch_fields"]
         values = patches[-1].values if patches else {}
@@ -96,6 +113,8 @@ async def main() -> int:
         approved = "local" if args.local else args.provider if args.provider != "saved" else ProviderStore(
             settings.provider_store_file, settings.provider_store_key_file).active(1).provider  # type: ignore[union-attr]
         his = World(approved_for=approved if case.get("approved") else "") if case.get("patient") else World() if case.get("world") else FakeHis()
+        if isinstance(his, World):
+            his.empty, his.unclear = case.get("empty", False), case.get("unclear", {})
         his.fail = 503 if case.get("his_down") else 0
         http = his.client()
         # "saved" tests the model chosen on AI Admin for hospital 1, with the key stored there
@@ -110,6 +129,8 @@ async def main() -> int:
             assert chosen, "Choose a model on AI Admin first"
             factory = lambda hosp: build_model(settings, hosp, chosen=chosen)  # noqa: B023
         engine = Orchestrator(settings, MemoryStore(), audit, http, factory)
+        if args.provider == "saved":
+            use_model(engine, chosen)
         every = [f"{m}.{right}" for m in ("vendor", "manufacturer", "rack", "item") for right in ("read", "create", "update")]
         every += ["purchaseOrder.read", "itemStock.read", "pharmacySale.read", "lowStock.read", "purchaseOrder.create",
                   "purchaseRequest.create", "purchaseRequest.read", "todayActivity.read", "availableBeds.read",
@@ -131,7 +152,8 @@ async def main() -> int:
         results.append((case, failures, replies[-1].text))
         everything.append({"id": case["id"], "turns": case["turns"], "tools": tools, "reply": replies[-1].text,
                            "scope": replies[-1].scope, "navigate": [c.route for r in replies for c in r.commands if c.type == "navigate"],
-                           "components": [c.type for r in replies for c in r.components]})
+                           "components": [c.type for r in replies for c in r.components],
+                           "ms": [r.meta["ms"] for r in replies], "inTokens": [r.meta["input_tokens"] for r in replies], "failures": [f[1] for f in failures]})
         print(f"{'PASS' if not failures else 'FAIL'} {case['id']} {[f[1] for f in failures]}", flush=True)
 
     scores = {}

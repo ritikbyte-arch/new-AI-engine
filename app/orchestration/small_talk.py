@@ -53,6 +53,20 @@ def first_step(message: str) -> tuple[str, list[str]]:
     return parts[0], parts[1:]
 
 
+_NEXT_CORE = frozenset("next agla agle agli अगला अगली".split())  # noqa: SIM905
+_NEXT_WORDS = _NEXT_CORE | frozenset(
+    "haan han ha yes ok okay theek thik hai ab now please plz do to the accha hei he h sir madam ji bhaiya sister suno arre hi hello quick zara jaldi na thanks asap "  # noqa: SIM905
+    "kaam kam step task job one wala wali bhi kar karo karoo kro kardo krdo kijiye karein dijiye "
+    "हाँ हां ठीक है अब सर मैडम भैया ज़रा जरा सुनिए काम वाला भी कर करो दो कीजिए जल्दी जी प्लीज़ प्लीज".split()
+)
+
+
+def is_next(message: str) -> bool:
+    """"haan, ab agla kaam karo": the user wants the next task of the list the last reply gave."""
+    words = set(re.findall(r"[\w\u0900-\u097F]+", message.lower()))
+    return words <= _NEXT_WORDS and bool(words & _NEXT_CORE)
+
+
 def later_steps(steps: list[str], language: str) -> str:
     return _ONE_AT_A_TIME[language].format(steps=" | ".join(f'"{step}"' for step in steps))
 

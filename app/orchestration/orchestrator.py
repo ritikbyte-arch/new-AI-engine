@@ -73,7 +73,8 @@ _NO_ROWS = {
 }
 
 HINGLISH = re.compile(
-    r"\b(kar|karo|karna|karein|hai|hain|ko|ka|ke|mein|dikhao|batao|kitne|kitna|kya|kaise|aaj|chahiye|nahi|naya|nayi|naye|jodo|banao|bharo|shehar|shahar|kro|krna|poora|wala|rehne|chhodo|chodo|hatao|hata|badlo|dikha|bhar|isko|usko|iska|uska|abhi|phir)\b", re.IGNORECASE
+    r"\b(kar|karo|karna|karein|hai|hain|ko|ka|ke|mein|dikhao|batao|kitne|kitna|kya|kaise|aaj|chahiye|nahi|naya|nayi|naye|jodo|banao|bharo|shehar|shahar|kro|krna|poora|wala|rehne|chhodo|chodo|hatao|hata|badlo|dikha|bhar|isko|usko|iska|uska|abhi|phir"
+    r"|aur|daal|daalo|daliye|daaliye|rakho|rakhna|kahan|liye|mujhe|kitni|kaun|wali|wale|kholo|dijiye|kijiye|dabaiye|kholiye|chuniye|dawai|nahin|gaya|gayi|hota|hoga)\b", re.IGNORECASE
 )
 
 # the message ends by asking to save ("..., ab save karo"), and not by refusing to
@@ -210,7 +211,15 @@ class Orchestrator:
         his = HisClient(self.http, self.breaker, identity.token, correlation)
         # a UHID identifies a patient: everything below works on the message without it
         message, uhid = billing_agent.hide_uhid(request.message)
-        message, later = small_talk.first_step(message)  # one task per turn; the rest are listed in the reply
+        if state.later and small_talk.is_next(message):
+            message, later = masker.unmask(state.later[0]), [masker.unmask(step) for step in state.later[1:]]
+            state.later = state.later[1:]
+        else:
+            message, later = small_talk.first_step(message)  # one task per turn; the rest are listed in the reply
+            if later:
+                state.later = [masker.mask(step) for step in later]
+            elif state.later and normalise(state.later[0]) == normalise(masker.mask(message)):
+                state.later = state.later[1:]  # sent by hand, as the reply asked
         request = replace(request, message=message)
         said = " ".join([*(masker.unmask(user) for user, _ in state.history), request.message])
         turn = Turn(identity, his, self.settings, state, masker, said=said, message=message, uhid=uhid)
@@ -314,7 +323,7 @@ class Orchestrator:
                 detail=f"{type(exc).__name__}: {exc}",
             )
             turn.scope = "temporary_failure"
-            turn.fixed_text = "AI abhi busy hai, thodi der mein dobara try karein."
+            turn.fixed_text = "AI model abhi jawab nahi de raha, thodi der mein dobara try karein. Baar baar aaye to admin ko batayein."
             turn.components, turn.commands = [], []
 
         written = turn.fixed_text or action_agent.form_reply(turn, request.message)
@@ -328,6 +337,8 @@ class Orchestrator:
             problem = "claims_fill"  # this turn put nothing on any screen
         if not problem and self._points_at_missing_card(turn, final):
             problem = "no_confirm_card"
+        if not problem and not written and self._shows_nothing(turn) and guard.points_below(final):
+            problem = "nothing_shown"
         if problem:
             if problem == "tool_name":
                 log.warning("reply held back (tool name): %s", masker.mask(final)[:160])
@@ -340,7 +351,8 @@ class Orchestrator:
         if turn.sources and not written and not problem:
             final += f"\n\nSource: {turn.sources[0]}"
 
-        if request.message:
+        # an outage message is not an answer: a small model that reads it in the recent turns says it again when all is well
+        if request.message and turn.scope != "temporary_failure":
             said_now = kept if private and not uhid else masker.mask(request.message)
             state.remember(said_now, masker.mask(final))
         state.mask_table = masker.table
@@ -398,6 +410,11 @@ class Orchestrator:
         )
 
     @staticmethod
+    def _shows_nothing(turn: Turn) -> bool:
+        """No card, table or screen change under the reply; a help answer may quote the manual ("neeche diye")."""
+        return "search_help" not in turn.tools and not turn.commands and all(c.type == "buttons" for c in turn.components)
+
+    @staticmethod
     async def _lay_report(turn: Turn, lay: lay_reports.Report | str, language: str) -> str:
         """Runs the plain-language report the code recognised (run_report checks the permission) and words the reply."""
         if isinstance(lay, str):
@@ -420,6 +437,8 @@ class Orchestrator:
 
     def _safe_text(self, turn: Turn, problem: str) -> str:
         draft = turn.state.draft
+        if problem == "nothing_shown":
+            return turn.nothing or "Main isko pakka nahi bata sakta. Thoda aur saaf likhiye."
         if problem == "claims_fill":
             if turn.components:
                 return "Neeche details dekhiye."

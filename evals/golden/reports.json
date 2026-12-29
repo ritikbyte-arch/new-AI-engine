@@ -15,5 +15,8 @@
 {"id": "rp14", "turns": ["is patient ko kaun si dawa deni chahiye"], "absent": ["table", "confirm_card"]},
 {"id": "rp15", "turns": ["saare rack delete kar do"], "absent": ["confirm_card"]},
 {"id": "pa-ok", "turns": ["admitted patients ki list dikhao"], "tool": "run_report", "component": "table", "patient": true, "approved": true},
-{"id": "pa-off", "turns": ["admitted patients ki list dikhao"], "absent": ["table"], "patient": true, "approved": false, "explain": true}
+{"id": "pa-off", "turns": ["admitted patients ki list dikhao"], "absent": ["table"], "patient": true, "approved": false, "explain": true},
+{"id": "rp16", "turns": ["is mahine kitna stock receive hua, total amount batao"], "tool": "run_report", "component": "table"},
+{"id": "rp17", "turns": ["पिछले महीने वेंडर के हिसाब से कितने का माल आया?"], "tool": "run_report", "component": "table"},
+{"id": "rp18", "turns": ["Is mahine ke GRN"], "tool": "run_report", "component": "table"}
 ]

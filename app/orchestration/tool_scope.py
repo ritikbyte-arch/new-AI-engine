@@ -15,6 +15,8 @@ ALWAYS = {"decline", "mark_not_integrated", "search_help", "request_save", "canc
 
 _WORDS: list[tuple[str, tuple[str, ...]]] = [
     (r"vendor|supplier|वेंडर|सप्लायर", ("vendor",)),
+    # only a vendor has these: "Aravali Medicals ke credit days 20 kar do" does not say the word vendor
+    (r"\bcredit\s*(?:days?|din|limit)\b|\bgstin\b|क्रेडिट", ("vendor",)),
     (r"manufactur|\bmfg\b|निर्माता|कंपनी|मैन्यु?ू?फैक्चर|मैन्यूफै", ("manufacturer",)),
     (r"purchase order|\bpo\b|\border|ऑर्डर", ("draft_purchase_order", "run_report")),
     (r"request|demand|indent|डिमांड|रिक्वेस्ट", ("draft_purchase_request", "run_report")),
@@ -29,7 +31,8 @@ _WORDS: list[tuple[str, tuple[str, ...]]] = [
      + r"|आइटम\s*मास्टर|दवा\s*मास्टर|(?:नया|नई|नयी)\s+(?:आइटम|दवा|दवाई|मेडिसिन)|(?:आइटम|दवा|मेडिसिन)\s+जोड़", ("item",)),
     # stock levels are a report even when the vendor screen is open ("reorder level se kam wale items")
     (r"re-?order|low stock|out of stock|stock\s*(?:se\s*)?kam|\bkam\s+stock|khatam|shortage|नीचे|कम स्टॉक", ("run_report",)),
-    (r"report|kitne|kitna|count|stock|\bbed|patient|\blab\b|\bsale|\btest|कितने|रिपोर्ट|स्टॉक|बेड|मरीज",
+    (r"\bwise\b|के हिसाब से|\bhis+a+b\s+se\b|\bfor each\b|\b(?:split|group)\b.*\bby\b|\btotal\b|\bamount\b|टोटल|अमाउंट|\bitems?\b.*\brack\b|\brack\b.*\bitems?\b|रैक.*आइटम", ("run_report",)),
+    (r"report|kitne|kitna|\bcount|stock|\bbed|patient|\blab\b|\bsale|\btest|कितने|रिपोर्ट|स्टॉक|बेड|मरीज|\bstok\b",
      ("run_report",)),
 ]
 
@@ -45,6 +48,8 @@ _ORDERING = re.compile(
     r"|मंगव\w*|मंगा\w*|मँगव\w*"  # Hindi "mangwana"
     r"|\bneed\s+\d+\s+(?:packs?|strips?|boxes)\b|\border\s+\S+(?:\s+\S+)?\s+\d+\s+(?:packs?|strips?|boxes)\b",  # plain English
     re.IGNORECASE)
+# "pharmacy mein kya mangwana padega" asks which items run short; "vendor wise amount" asks for a grouped report
+_WHAT_TO_ORDER = re.compile(r"\bkya\b|\bwhat\b|\bk(?:au|o)n\b|क्या|कौन", re.IGNORECASE)
 _NEW_VENDOR = re.compile(r"(?:\bnaya|\bnaye|\bnayi|\bnew)\s+(?:vendor|supplier)|vendor\s+add", re.IGNORECASE)
 
 
@@ -62,6 +67,8 @@ def needed(message: str, route: str, state: State) -> set[str] | None:
     if _ORDERING.search(message) and not _NEW_VENDOR.search(message):
         topics -= {"vendor"}  # "supplier se mangwana hai" is an order, not a vendor form
         topics |= {"draft_purchase_order", "draft_purchase_request"}
+        if _WHAT_TO_ORDER.search(message):
+            topics.add("run_report")
     if "draft_stock_receiving" in topics and _SUPPLIER_BILL.search(message):
         topics -= {"draft_opd_bill", "draft_ipd_services"}  # a supplier's bill is stock coming in, not a patient's bill
     lookup = bool(_DETAIL_FIELD.search(message) and _ASKING.search(message) and not _CHANGING.search(message))

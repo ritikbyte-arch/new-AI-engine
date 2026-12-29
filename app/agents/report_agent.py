@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from pydantic_ai import RunContext
 
 from app.agents.context import Turn
-from app.agents.data_agent import NO_PERMISSION
+from app.agents.data_agent import NO_PERMISSION, language, no_record
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
 
@@ -32,23 +32,69 @@ def catalog_lines(datasets: list[dict[str, Any]]) -> str:
     return head + "\n" + "\n".join(lines)
 
 
+_BAD_DATE = {
+    "en": "I did not understand the date. Please give it as a day, like 21-12-2026.",
+    "hinglish": "Tareekh samajh nahi aayi. Din likhiye, jaise 21-12-2026.",
+    "hi": "तारीख समझ नहीं आई। दिन लिखिए, जैसे 21-12-2026।",
+}
+_REFUSED = {
+    "en": "The report could not be made: {why}",
+    "hinglish": "Report nahi ban payi: {why}",
+    "hi": "रिपोर्ट नहीं बन पाई: {why}",
+}
+
 _DAYS_BACK = {
     "today": 0, "aaj": 0, "आज": 0, "yesterday": 1, "kal": 1, "कल": 1,
     "last week": 7, "pichle hafte": 7, "pichhle hafte": 7, "पिछले हफ्ते": 7, "this week": 7,
 }
 
 
-def day_from(text: str) -> str | None:
+def day_from(text: str, today: date | None = None) -> str | None:
     """YYYY-MM-DD for a date or a day word a small model passed on as it was; None when it is neither."""
     text = text.strip().lower()
     if not text:
         return ""
     if text in _DAYS_BACK:
-        return (date.today() - timedelta(days=_DAYS_BACK[text])).isoformat()
+        return ((today or date.today()) - timedelta(days=_DAYS_BACK[text])).isoformat()
     try:
         return date.fromisoformat(text).isoformat()
     except ValueError:
         return None
+
+
+_THIS_MONTH = frozenset(["this month", "current month", "is mahine", "इस महीने"])
+_LAST_MONTH = frozenset(["last month", "previous month", "pichle mahine", "pichhle mahine", "पिछले महीने"])
+_WEEK = frozenset(word for word, days in _DAYS_BACK.items() if days == 7)
+
+
+def _month(text: str, today: date) -> tuple[str, str] | None:
+    """First and last day of a month the model named in words; this month ends today."""
+    first = today.replace(day=1)
+    if text in _THIS_MONTH:
+        return first.isoformat(), today.isoformat()
+    if text in _LAST_MONTH:
+        end = first - timedelta(days=1)
+        return end.replace(day=1).isoformat(), end.isoformat()
+    return None
+
+
+def period(from_date: str, to_date: str, today: date | None = None) -> tuple[str, str] | None:
+    """The dates HIS gets ("" = HIS's own default), or None when a word is not a date.
+
+    The model passes the user's words on ("last month"); the code does the calendar.
+    """
+    today = today or date.today()
+    start_word, end_word = from_date.strip().lower(), to_date.strip().lower()
+    from_month, to_month = _month(start_word, today), _month(end_word, today)
+    start = from_month[0] if from_month else day_from(start_word, today)
+    end = to_month[1] if to_month else day_from(end_word, today)
+    if start is None or end is None:
+        return None
+    if from_month and not end_word:
+        end = from_month[1]
+    if to_month and not start_word:
+        start = to_month[0]
+    return start, "" if end_word in _WEEK else end
 
 
 async def run_report(
@@ -72,8 +118,8 @@ async def run_report(
         filters: conditions, all must match.
         group_by: a field marked (group), for "wise" questions.
         sum_field: a field marked (sum), for totals.
-        from_date: YYYY-MM-DD (or today, yesterday, last week), only for datasets that take dates; empty means the last 30 days.
-        to_date: YYYY-MM-DD (or today, yesterday); empty means today.
+        from_date: YYYY-MM-DD (or today, yesterday, last week, this month, last month), only for datasets that take dates; empty means the last 30 days.
+        to_date: YYYY-MM-DD (or today, yesterday, this month, last month); empty means today.
     """
     turn = ctx.deps
     if dataset in turn.blocked:
@@ -82,10 +128,11 @@ async def run_report(
         turn.scope = "no_permission"
         return NO_PERMISSION
     turn.dataset = dataset
-    start, end = day_from(from_date), day_from(to_date)
-    if start is None or end is None:
+    dates = period(from_date, to_date)
+    if dates is None:
+        turn.nothing = _BAD_DATE[language(turn, turn.message)]
         return turn.note("The date is not a date. Ask the user for it as a day, like 2026-12-21, or say today/yesterday.")
-    from_date, to_date = start, "" if to_date.strip().lower() in ("last week", "pichle hafte", "pichhle hafte", "this week") else end
+    from_date, to_date = dates
     try:
         report = await turn.his.report(
             {
@@ -98,12 +145,15 @@ async def run_report(
             }
         )
     except HisRejected as refused:  # "which item?" is for the model to ask, in the user's language
+        turn.nothing = _REFUSED[language(turn, turn.message)].format(why=refused.message)
         return turn.note(f"HIS could not run this report: {refused.message}")
     columns, rows, total = report["columns"], report["rows"], report["total"]
     head = f"{report['title']}: {total} matching rows"
     if report.get("sum") is not None:
         head += f", total {sum_field} = {report['sum']}"
     if not total:
+        searched = ", ".join(f.value for f in filters or [])  # a wrong search must be visible, not read as "none in stock"
+        turn.nothing = no_record(turn, f'{report["title"]} ("{searched}")' if searched else report["title"])
         return turn.note(head + ".")
     lines = report["lines"]  # rows, or groups, before HIS cut the list
     title = report["title"]

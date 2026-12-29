@@ -37,7 +37,7 @@ SCREENS = (
 _OPEN = re.compile(r"(?i)\b(open|khol\w*|kholo|dikhao|dikha|page|screen|jao|chalo)\b|खोल")
 _TASK = re.compile(
     r"(?i)\b(kaise|how|kya|kyun|why|banao|bana|add|receive|recieve|bil|bill|batch|mrp|rate|invoice|challan|inv[-\s]?\w*\d|"
-    r"kitn\w*|list|report|sale|aaj|kal)\b|\d"
+    r"kitn\w*|list|report|sale|aaj|kal|mahin\w*|months?|haft\w*|weeks?)\b|\d"
 )
 _CUTOFF = 0.8
 _MAX_WORDS = 7

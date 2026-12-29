@@ -115,6 +115,18 @@ def leaked_report_dataset(text: str) -> str:
     return match.group(1) if match else ""
 
 
+# "se neeche" is "below" a level ("reorder level se neeche"), not a card under the reply
+_POINTS_BELOW = re.compile(
+    r"(?i)(?<!\bse )\bneeche (hai|hain|dekh\w*|di|diya|diye|details)\b|\bhere (are|is) the (details|list|report|table)\b"
+    r"|\b(details|list|report|table) (is |are )?(shown )?below\b|(?<!से )नीचे (है|हैं|देख|दी|दिए|दिया)"
+)
+
+
+def points_below(text: str) -> bool:
+    """True when the reply sends the user to a card or table under it."""
+    return bool(_POINTS_BELOW.search(text))
+
+
 _FILLED = re.compile(r"(?i)\bbhar (diya|di|gaya|gayi)\b|\bi (have )?filled\b|\bfilled the\b|भर दिया|भर दी|भर गया")
 
 

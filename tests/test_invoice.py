@@ -487,6 +487,7 @@ async def test_a_vendor_and_every_item_missing_still_tells_both_what_to_add(engi
     his.receipt_problems = ['No item called "PYLOFLUSH CAPS" in the Medical store.', 'No item called "ACOGUT" in the Medical store.']
     reply = await upload(engine, WITH_DETAILS, VENDOR_RIGHTS)
     assert "Vendor Master" in reply.text and "Add New Item" in reply.text and buttons_of(reply)
+    assert "screen now: invoice number, date." in reply.text  # seen live: it said the vendor was there, and the box was empty
 
 
 async def test_when_no_item_is_known_a_misread_line_is_still_flagged_for_the_user(

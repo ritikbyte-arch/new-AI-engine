@@ -10,6 +10,7 @@ from pydantic_ai import RunContext
 
 from app.agents.context import Turn
 from app.agents.data_agent import NO_PERMISSION, language, not_filled
+from app.agents.draft_items import LIMIT, Asked, merge, starts_new
 from app.orchestration.state import Order, Requisition
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
@@ -21,6 +22,34 @@ REQUEST_SCREEN, REQUEST_FORM_ID = "purchase-request", "purchaseRequestForm"
 class OrderItem(BaseModel):
     name: str = Field(description="item name as the user said it, with strength")
     quantity: int = Field(default=0, description="number of packs; 0 when the user gave none")
+
+
+_ONLY_ITEM = {
+    "en": "{item} is the only item on this draft. Tell me what to order instead, or clear the screen yourself.",
+    "hinglish": "Is draft mein sirf {item} hai. Iski jagah kya chahiye wo batayein, ya screen aap khud clear karein.",
+    "hi": "इस ड्राफ़्ट में सिर्फ़ {item} है। इसकी जगह क्या चाहिए वह बताएँ, या स्क्रीन आप खुद ख़ाली करें।",
+}
+_TOO_MANY = {
+    "en": f"I can put at most {LIMIT} items on one draft from chat. Please add the rest on the screen.",
+    "hinglish": f"Chat se ek draft mein {LIMIT} item tak hi aate hain. Baaki item screen par add karein.",
+    "hi": f"चैट से एक ड्राफ़्ट में {LIMIT} आइटम तक ही आते हैं। बाकी आइटम स्क्रीन पर जोड़ें।",
+}
+
+
+def _full_list(turn: Turn, on_screen: list[str], asked: list[OrderItem]) -> list[Asked] | str:
+    """Every item the draft must hold, or the note for the model when the user has to be asked first."""
+    said = [Asked(turn.masker.unmask(i.name).strip(), i.quantity) for i in asked if i.name.strip()]
+    if on_screen:
+        said, problems = merge(turn.masker.unmask(turn.message), on_screen, said)
+        if problems:
+            return not_filled(turn, problems)
+        if not said:
+            turn.fixed_text = _ONLY_ITEM[language(turn, turn.message)].format(item=on_screen[0].rpartition(" x ")[0])
+            return turn.note("Nothing was changed: that is the only item on the draft.")
+    if len(said) > LIMIT:
+        turn.fixed_text = _TOO_MANY[language(turn, turn.message)]
+        return turn.note(f"Nothing was changed: a draft from chat holds {LIMIT} items.")
+    return said
 
 
 async def draft_purchase_order(
@@ -41,22 +70,28 @@ async def draft_purchase_order(
     turn = ctx.deps
     if not turn.can("purchaseOrder.create"):
         return turn.note(NO_PERMISSION)
+    previous = turn.state.order
+    # the order on the screen, when this message changes it and does not ask for another one
+    same = None if below_reorder or starts_new(turn.message) else previous
+    wanted = _full_list(turn, same.lines if same else [], items or [])
+    if isinstance(wanted, str):
+        return wanted
     try:
         order = await turn.his.order(
             {
-                "storeType": store_type,
-                "vendor": turn.masker.unmask(vendor),
-                "items": [{"name": turn.masker.unmask(i.name), "qty": i.quantity} for i in items or []],
+                "storeType": same.store_type if same else store_type,
+                "vendor": turn.masker.unmask(vendor) or (same.vendor if same else ""),
+                "items": [{"name": i.name, "qty": i.quantity} for i in wanted],
                 "belowReorder": below_reorder,
             }
         )
     except HisRejected as error:
         return turn.note(str(error))
     if order["problems"] or not order["lines"]:
+        turn.state.order = same  # the answer to HIS's question belongs to this order, not to an earlier one
         return not_filled(turn, order["problems"])
 
     lines = order["lines"]
-    previous = turn.state.order
     current = Order(
         draft_id=previous.draft_id if previous else uuid.uuid4().hex,
         version=previous.version + 1 if previous else 1,
@@ -109,22 +144,27 @@ async def draft_purchase_request(
     turn = ctx.deps
     if not turn.can("purchaseRequest.create"):
         return turn.note(NO_PERMISSION)
+    previous = turn.state.requisition
+    same = None if below_reorder or starts_new(turn.message) else previous
+    wanted = _full_list(turn, same.lines if same else [], items or [])
+    if isinstance(wanted, str):
+        return wanted
     try:
         draft = await turn.his.requisition(
             {
-                "storeType": store_type,
-                "toDepartment": turn.masker.unmask(to_department),
-                "items": [{"name": turn.masker.unmask(i.name), "qty": i.quantity} for i in items or []],
+                "storeType": same.store_type if same else store_type,
+                "toDepartment": turn.masker.unmask(to_department) or (same.to_department if same else ""),
+                "items": [{"name": i.name, "qty": i.quantity} for i in wanted],
                 "belowReorder": below_reorder,
             }
         )
     except HisRejected as error:
         return turn.note(str(error))
     if draft["problems"] or not draft["lines"]:
+        turn.state.requisition = same
         return not_filled(turn, draft["problems"])
 
     lines = draft["lines"]
-    previous = turn.state.requisition
     current = Requisition(
         draft_id=previous.draft_id if previous else uuid.uuid4().hex,
         version=previous.version + 1 if previous else 1,

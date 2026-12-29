@@ -8,7 +8,7 @@ from pydantic_ai import RunContext
 
 from app.agents.context import Turn
 from app.agents.data_agent import NO_PERMISSION, language, not_filled
-from app.agents.discharge_agent import ASKING_HOW
+from app.agents.discharge_agent import ASKING_HOW, asks_for_a_list
 from app.responses import schemas as s
 from app.tools.his_client import HisRejected
 
@@ -36,6 +36,7 @@ def open_if_no_details(turn: Turn, route: str, lang: str) -> str:
         or not _ADMIT.search(message)
         or _DETAIL.search(message)
         or ASKING_HOW.search(message)
+        or asks_for_a_list(message)
     ):
         return ""
     turn.command(type="navigate", route=SCREEN)

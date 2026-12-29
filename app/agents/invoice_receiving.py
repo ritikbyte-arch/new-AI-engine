@@ -47,7 +47,7 @@ _TEXT = {
                      "If this is a different bill, tell me, or type its items.",
         "none": "I could not find any item on this invoice. Send a clearer photo or the PDF, or type the items.",
         "unmatched": "I read {n} item(s) on the invoice, but HIS has none of them, so no item line was added. {rows}",
-        "header": " The vendor, invoice number and date are on the Stock Receiving screen. Nothing is saved.",
+        "header": " On the Stock Receiving screen now: {fields}. Nothing is saved.",
         "vendor_missing": " Vendor \"{name}\" is not in Vendor Master. Tap Add vendor below: I fill the Vendor form with "
                           "what this bill printed (name, GSTIN, licence no., phone, address), you add the rest and "
                           "press Save. Then upload the bill again; the GRN on screen is kept under Previous Records.",
@@ -84,7 +84,7 @@ _TEXT = {
         "none": "Is invoice mein koi item nahi mila. Saaf photo ya PDF bhejiye, ya items type kijiye.",
         "unmatched": "Invoice par {n} item padhe, lekin HIS mein koi match nahi hua, isliye koi item line add nahi hui. "
                      "{rows}",
-        "header": " Vendor, invoice number aur date Stock Receiving screen par bhar diye. Kuch save nahi hua.",
+        "header": " Stock Receiving screen par bhar diya: {fields}. Kuch save nahi hua.",
         "vendor_missing": " Vendor \"{name}\" Vendor Master mein nahi hai. Neeche Add vendor dabaiye: bill par jo chhapa "
                           "hai (naam, GSTIN, licence no., phone, address) wo main Vendor form mein bhar deta hoon, "
                           "baaki aap bharke Save kijiye. Phir bill dobara upload kijiye; screen ka GRN Previous Records "
@@ -291,7 +291,8 @@ async def fill(turn: Turn, checked: Checked, lang: str, photo: str = "") -> str:
         text = words["unmatched"].format(n=len(lines), rows=" | ".join(problems))
         if draft["vendorName"] or checked.invoice_no or checked.invoice_date:  # the header is still worth filling
             _put_on_screen(turn, draft, checked, [])
-            text += words["header"]
+            filled = {"vendor": draft["vendorName"], "invoice number": checked.invoice_no, "date": checked.invoice_date}
+            text += words["header"].format(fields=", ".join(name for name, value in filled.items() if value))
         text += to_add
         # the amount checks still count: a value read from the wrong row would otherwise sit in the table unchallenged
         if checks := [*checked.warnings, *(n for line in lines for n in line.notes)]:
